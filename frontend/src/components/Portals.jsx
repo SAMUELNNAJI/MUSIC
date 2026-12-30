@@ -552,20 +552,35 @@ export function AdminOverviewView({ onRefreshHome, notify }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {[
-          { label: 'Total Users', val: overview.stats.total_users },
-          { label: 'Total Artists', val: overview.stats.total_artists },
-          { label: 'Total Songs', val: overview.stats.total_songs },
-          { label: 'Total Streams', val: formatNumber(overview.stats.total_streams) },
-          { label: 'Active Promos', val: overview.stats.active_campaigns },
-          { label: 'Revenue (NGN)', val: `₦${Number(overview.stats.total_revenue_ngn).toLocaleString()}` },
+          { label: 'Total Users', val: overview.stats.total_users, color: 'from-blue-600 to-cyan-500' },
+          { label: 'Total Artists', val: overview.stats.total_artists, color: 'from-indigo-600 to-blue-500' },
+          { label: 'Total Songs', val: overview.stats.total_songs, color: 'from-cyan-600 to-blue-500' },
+          { label: 'Total Streams', val: formatNumber(overview.stats.total_streams), color: 'from-blue-700 to-indigo-500' },
+          { label: 'Active Promos', val: overview.stats.active_campaigns, color: 'from-sky-500 to-blue-600' },
+          { label: 'Revenue (NGN)', val: `₦${Number(overview.stats.total_revenue_ngn).toLocaleString()}`, color: 'from-emerald-500 to-teal-600' },
         ].map((k) => (
-          <div key={k.label} className="rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-4">
-            <p className="text-xs text-slate-500">{k.label}</p>
-            <p className="text-xl font-extrabold text-blue-600 dark:text-blue-400 mt-1">{k.val}</p>
+          <div key={k.label} className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-5 shadow-lg hover:-translate-y-1 transition-all duration-300">
+            <div className={`h-1 w-12 rounded-full bg-gradient-to-r ${k.color} mb-3`} />
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">{k.label}</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{k.val}</p>
           </div>
         ))}
+      </div>
+
+      {/* Live Revenue & Stream Activity Pulse */}
+      <div className="rounded-3xl bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-600 animate-gradient text-white p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="text-xs font-extrabold uppercase tracking-widest text-cyan-200">Live Platform Pulse</span>
+          <h3 className="text-xl font-black mt-1">Streaming & Commercial Growth</h3>
+          <p className="text-sm text-blue-100">Real-time verified audio streams, authorised downloads & Paystack/Flutterwave settlements.</p>
+        </div>
+        <div className="flex items-end gap-1.5 h-12 shrink-0">
+          {[45, 70, 55, 90, 65, 100, 80, 95].map((h, i) => (
+            <div key={i} className="w-2.5 rounded-full bg-white/80" style={{ height: `${h}%` }} />
+          ))}
+        </div>
       </div>
 
       {tab === 'moderation' && (

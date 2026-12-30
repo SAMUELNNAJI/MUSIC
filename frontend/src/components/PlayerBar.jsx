@@ -3,7 +3,7 @@ import {
   Volume2, VolumeX, ListMusic, Maximize2, Minimize2, Heart, Download, X, Music
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
-import { formatDuration } from '../api';
+import { FALLBACK_COVER, formatDuration, handleImgError } from '../api';
 
 export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong }) {
   const {
@@ -41,7 +41,8 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
             <div className="flex flex-col items-center text-center">
               <div className="relative w-64 h-64 sm:w-80 sm:h-80 rounded-3xl overflow-hidden shadow-2xl shadow-blue-500/30 ring-1 ring-white/20 mb-6">
                 <img
-                  src={currentTrack.cover_url || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80'}
+                  src={currentTrack.cover_url || FALLBACK_COVER}
+                  onError={handleImgError}
                   alt={currentTrack.title}
                   className="w-full h-full object-cover"
                 />
@@ -115,7 +116,8 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
                 }`}
               >
                 <img
-                  src={item.cover_url || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100&q=80'}
+                  src={item.cover_url || FALLBACK_COVER}
+                  onError={handleImgError}
                   alt={item.title}
                   className="w-9 h-9 rounded-lg object-cover shrink-0"
                 />
@@ -129,40 +131,41 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
         </div>
       )}
 
-      {/* Persistent Docked Player Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#080D1A]/95 backdrop-blur-xl border-t border-blue-100 dark:border-blue-900/40 shadow-[0_-8px_30px_rgba(37,99,235,0.12)] px-3 sm:px-6 py-2.5">
+      {/* Persistent Docked Player Bar (sits above mobile bottom nav on small screens) */}
+      <div className="fixed bottom-16 lg:bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#080D1A]/95 backdrop-blur-2xl border-t border-blue-100 dark:border-blue-900/40 shadow-[0_-10px_35px_rgba(37,99,235,0.14)] px-3 sm:px-6 py-2.5">
         {/* Top thin progress bar for mobile */}
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-100 dark:bg-slate-800 sm:hidden">
-          <div className="h-full bg-blue-600" style={{ width: `${progress}%` }} />
+          <div className="h-full bg-gradient-to-r from-blue-600 to-cyan-400" style={{ width: `${progress}%` }} />
         </div>
 
-        <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Track Info */}
-          <div className="flex items-center gap-3 min-w-0 w-1/3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-none sm:w-1/3">
             <img
               onClick={() => onSelectSong && !currentTrack.isHymn && onSelectSong(currentTrack)}
-              src={currentTrack.cover_url || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=150&q=80'}
+              src={currentTrack.cover_url || FALLBACK_COVER}
+              onError={handleImgError}
               alt={currentTrack.title}
-              className="w-12 h-12 rounded-xl object-cover shadow-md ring-1 ring-blue-500/20 cursor-pointer shrink-0"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover shadow-md ring-1 ring-blue-500/20 cursor-pointer shrink-0"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <p
                   onClick={() => onSelectSong && !currentTrack.isHymn && onSelectSong(currentTrack)}
-                  className="text-sm font-bold text-slate-900 dark:text-white truncate cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                  className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate cursor-pointer hover:text-blue-600 dark:hover:text-cyan-400"
                 >
                   {currentTrack.title}
                 </p>
                 {isPlaying && (
                   <div className="hidden sm:flex items-end gap-0.5 h-3">
-                    <span className="w-0.5 h-full bg-blue-600 dark:bg-blue-400 rounded-full eq-bar-1" />
-                    <span className="w-0.5 h-full bg-blue-600 dark:bg-blue-400 rounded-full eq-bar-2" />
-                    <span className="w-0.5 h-full bg-blue-600 dark:bg-blue-400 rounded-full eq-bar-3" />
-                    <span className="w-0.5 h-full bg-blue-600 dark:bg-blue-400 rounded-full eq-bar-4" />
+                    <span className="w-0.5 h-full bg-blue-600 dark:bg-cyan-400 rounded-full eq-bar-1" />
+                    <span className="w-0.5 h-full bg-blue-600 dark:bg-cyan-400 rounded-full eq-bar-2" />
+                    <span className="w-0.5 h-full bg-blue-600 dark:bg-cyan-400 rounded-full eq-bar-3" />
+                    <span className="w-0.5 h-full bg-blue-600 dark:bg-cyan-400 rounded-full eq-bar-4" />
                   </div>
                 )}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
                 {currentTrack.artist_name || currentTrack.composer}
               </p>
             </div>
@@ -170,7 +173,7 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
               <button
                 onClick={() => onLike(currentTrack)}
                 className={`hidden md:inline-flex p-1.5 rounded-full hover:bg-blue-50 dark:hover:bg-slate-800 ${
-                  isLiked ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'
+                  isLiked ? 'text-blue-600 dark:text-cyan-400' : 'text-slate-400'
                 }`}
               >
                 <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
@@ -179,35 +182,33 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
           </div>
 
           {/* Center: Controls & Seek */}
-          <div className="flex flex-col items-center w-full max-w-md">
-            <div className="flex items-center gap-3 sm:gap-5">
+          <div className="flex flex-col items-center shrink-0 sm:w-full sm:max-w-md">
+            <div className="flex items-center gap-2 sm:gap-5">
               <button
                 onClick={() => setShuffle(!shuffle)}
                 className={`hidden sm:inline-flex p-1.5 rounded-full transition ${
-                  shuffle ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  shuffle ? 'text-blue-600 dark:text-cyan-400' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
-                title="Shuffle"
               >
                 <Shuffle className="w-4 h-4" />
               </button>
-              <button onClick={playPrev} className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
-                <SkipBack className="w-5 h-5 fill-current" />
+              <button onClick={playPrev} className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 transition">
+                <SkipBack className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
               </button>
               <button
                 onClick={togglePlay}
-                className="w-10 h-10 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shadow-lg shadow-blue-600/35 transition cursor-pointer"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white flex items-center justify-center shadow-lg shadow-blue-600/35 transition cursor-pointer"
               >
-                {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+                {isPlaying ? <Pause className="w-4 h-4 sm:w-5 sm:h-5 fill-current" /> : <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current ml-0.5" />}
               </button>
-              <button onClick={playNext} className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
-                <SkipForward className="w-5 h-5 fill-current" />
+              <button onClick={playNext} className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 transition">
+                <SkipForward className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
               </button>
               <button
                 onClick={cycleRepeat}
                 className={`hidden sm:inline-flex p-1.5 rounded-full transition ${
-                  repeat !== 'off' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  repeat !== 'off' ? 'text-blue-600 dark:text-cyan-400' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
-                title="Repeat"
               >
                 {repeat === 'one' ? <Repeat1 className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
               </button>
@@ -228,12 +229,11 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
           </div>
 
           {/* Right: Download, Queue, Volume, Expand */}
-          <div className="flex items-center justify-end gap-2 w-1/3">
+          <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0 sm:w-1/3">
             {currentTrack.is_download_authorized && onDownload && (
               <button
                 onClick={() => onDownload(currentTrack)}
-                className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 text-xs font-bold hover:bg-blue-100 dark:hover:bg-blue-900/50 transition"
-                title="Authorised Download"
+                className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-cyan-400 text-xs font-bold hover:bg-blue-100 transition"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Download</span>
@@ -241,10 +241,9 @@ export default function PlayerBar({ onLike, isLiked, onDownload, onSelectSong })
             )}
             <button
               onClick={() => setShowQueue(!showQueue)}
-              className={`p-2 rounded-full hover:bg-blue-50 dark:hover:bg-slate-800 ${
-                showQueue ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500'
+              className={`hidden sm:inline-flex p-2 rounded-full hover:bg-blue-50 dark:hover:bg-slate-800 ${
+                showQueue ? 'text-blue-600 dark:text-cyan-400' : 'text-slate-500'
               }`}
-              title="Queue"
             >
               <ListMusic className="w-4 h-4" />
             </button>

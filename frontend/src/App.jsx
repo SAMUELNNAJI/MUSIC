@@ -3,14 +3,15 @@ import {
   Home, Music, Video, Sparkles, FileText, BookOpen, Users, Disc3,
   Newspaper, Calendar, Megaphone, UploadCloud, Trophy, Search, Sun, Moon,
   LogIn, LogOut, ShieldCheck, Play, Download, Heart, Share2, BadgeCheck,
-  Menu, X, ListMusic, ArrowLeft, Plus, Crown
+  Menu, X, ListMusic, ArrowLeft, Plus, Crown, Mail, ChevronRight, LayoutDashboard
 } from 'lucide-react';
-import { apiFetch, formatNumber, setToken } from './api';
+import { apiFetch, FALLBACK_COVER, formatNumber, handleImgError, setToken } from './api';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import SongCard from './components/SongCard';
 import PlayerBar from './components/PlayerBar';
 import AuthModal from './components/AuthModal';
+import DashboardShell from './components/DashboardShell';
 import {
   ChartsView, EventsView, HymnsView, LyricsHubView, NewsView, PlaylistsView, VideosView
 } from './components/DiscoveryViews';
@@ -19,13 +20,24 @@ import {
   LabelDashboardView, ListenerDashboardView, OrganiserDashboardView
 } from './components/Portals';
 
+const DASHBOARD_SECTIONS = [
+  'listener-dashboard',
+  'artist-portal',
+  'label-dashboard',
+  'advertiser-dashboard',
+  'organiser-dashboard',
+  'admin',
+];
+
 function ChoicyApp() {
   const { dark, toggleTheme } = useTheme();
-  const { playTrack, addToQueue } = usePlayer();
+  const { playTrack, addToQueue, currentTrack } = usePlayer();
 
   const [section, setSection] = useState('home');
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [mobileSearch, setMobileSearch] = useState(false);
   const [homeData, setHomeData] = useState(null);
+  const [homeError, setHomeError] = useState(false);
   const [allSongs, setAllSongs] = useState([]);
   const [artists, setArtists] = useState([]);
   const [albums, setAlbums] = useState([]);
@@ -35,6 +47,7 @@ function ChoicyApp() {
   const [searchResults, setSearchResults] = useState(null);
   const [genreFilter, setGenreFilter] = useState('All');
   const [regionFilter, setRegionFilter] = useState('All');
+  const [topPeriod, setTopPeriod] = useState('Month');
   const [user, setUser] = useState(null);
   const [likedIds, setLikedIds] = useState([]);
   const [followedIds, setFollowedIds] = useState([]);
@@ -48,7 +61,10 @@ function ChoicyApp() {
   };
 
   const loadHome = () => {
-    apiFetch('/home/').then(setHomeData).catch(console.error);
+    setHomeError(false);
+    apiFetch('/home/')
+      .then(setHomeData)
+      .catch(() => setHomeError(true));
     apiFetch('/songs/').then(setAllSongs).catch(console.error);
     apiFetch('/artists/').then(setArtists).catch(console.error);
     apiFetch('/albums/').then(setAlbums).catch(console.error);
@@ -161,19 +177,57 @@ function ChoicyApp() {
     notify('Signed out.');
   };
 
-  const navItems = [
+  const openUserDashboard = () => {
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
+    if (user.role === 'admin') setSection('admin');
+    else if (user.role === 'artist') setSection('artist-portal');
+    else if (user.role === 'label') setSection('label-dashboard');
+    else if (user.role === 'advertiser') setSection('advertiser-dashboard');
+    else if (user.role === 'organiser') setSection('organiser-dashboard');
+    else setSection('listener-dashboard');
+  };
+
+  // Dedicated Dashboard Shell (Separate Sidebar & Header!)
+  if (DASHBOARD_SECTIONS.includes(section) && user) {
+    return (
+      <>
+        {toast && (
+          <div className="fixed top-20 right-4 z-50 px-4 py-3 rounded-2xl bg-blue-600 text-white text-xs font-bold shadow-xl">
+            {toast}
+          </div>
+        )}
+        <DashboardShell user={user} section={section} setSection={setSection} onLogout={logout}>
+          {section === 'listener-dashboard' && <ListenerDashboardView notify={notify} onSelectSong={openSongDetail} />}
+          {section === 'artist-portal' && (user.role === 'artist' || user.role === 'admin') && <ArtistPortalView notify={notify} />}
+          {section === 'label-dashboard' && (user.role === 'label' || user.role === 'admin') && <LabelDashboardView notify={notify} />}
+          {section === 'advertiser-dashboard' && (user.role === 'advertiser' || user.role === 'admin') && <AdvertiserDashboardView notify={notify} />}
+          {section === 'organiser-dashboard' && (user.role === 'organiser' || user.role === 'admin') && <OrganiserDashboardView notify={notify} />}
+          {section === 'admin' && user.role === 'admin' && <AdminOverviewView onRefreshHome={loadHome} notify={notify} />}
+        </DashboardShell>
+      </>
+    );
+  }
+
+  const navDiscover = [
     { id: 'home', label: 'Home', icon: Home },
-    { id: 'music', label: 'Music', icon: Music },
-    { id: 'gospel', label: 'Gospel', icon: Sparkles },
+    { id: 'artists', label: 'Artists', icon: Users },
     { id: 'charts', label: 'Top Charts', icon: Trophy },
+  ];
+  const navLibrary = [
+    { id: 'music', label: 'Music Library', icon: Music },
+    { id: 'gospel', label: 'Gospel & Worship', icon: Sparkles },
+    { id: 'albums', label: 'Albums & EPs', icon: Disc3 },
+    { id: 'playlists', label: 'Playlists', icon: ListMusic },
     { id: 'videos', label: 'Music Videos', icon: Video },
     { id: 'hymns', label: 'Hymns', icon: BookOpen },
     { id: 'lyrics', label: 'Lyrics', icon: FileText },
-    { id: 'artists', label: 'Artists', icon: Users },
-    { id: 'albums', label: 'Albums & EPs', icon: Disc3 },
-    { id: 'playlists', label: 'Playlists', icon: ListMusic },
+  ];
+  const navEcosystem = [
     { id: 'news', label: 'Entertainment News', icon: Newspaper },
-    { id: 'events', label: 'Events & Tickets', icon: Calendar },
+    { id: 'events', label: 'Concerts & Events', icon: Calendar },
   ];
 
   const filteredSongs = allSongs.filter((s) => {
@@ -184,521 +238,614 @@ function ChoicyApp() {
   });
 
   const heroTrack = homeData?.hero_releases?.[0];
+  const shortcutGenres = ['All', 'Afrobeats', 'Gospel', 'Worship', 'Amapiano', 'Highlife', 'Hip-Hop', 'Pop'];
 
   return (
-    <div className="min-h-screen bg-slate-50/70 dark:bg-[#050811] text-slate-900 dark:text-slate-100 pb-28 transition-colors duration-300">
-      {/* Toast Notification */}
+    <div className={`min-h-screen pt-16 bg-slate-50/70 dark:bg-[#050811] text-slate-900 dark:text-slate-100 transition-colors duration-300 ${currentTrack ? 'pb-36 lg:pb-24' : 'pb-20 lg:pb-8'}`}>
       {toast && (
-        <div className="fixed top-20 right-4 z-50 px-4 py-3 rounded-2xl bg-blue-600 text-white text-xs font-bold shadow-xl shadow-blue-600/30 animate-bounce">
+        <div className="fixed top-20 right-4 z-50 px-4 py-3 rounded-2xl bg-blue-600 text-white text-sm font-bold shadow-xl shadow-blue-600/30 animate-bounce">
           {toast}
         </div>
       )}
 
-      {/* Top Glass Header */}
-      <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#080D1A]/90 backdrop-blur-xl border-b border-blue-100 dark:border-blue-950/60">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileMenu(!mobileMenu)}
-              className="lg:hidden p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800"
-            >
+      {/* Fixed Glass Header with Animated Gradient Top Accent */}
+      <header className="fixed top-0 inset-x-0 z-40 bg-white/85 dark:bg-[#080D1A]/85 backdrop-blur-2xl border-b border-blue-100/80 dark:border-blue-950/60 shadow-sm">
+        <div className="h-0.5 w-full bg-gradient-to-r from-blue-600 via-cyan-400 to-blue-700 animate-gradient" />
+        <div className="max-w-[1680px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button onClick={() => setMobileMenu(!mobileMenu)} className="lg:hidden p-2 rounded-xl bg-blue-50/80 dark:bg-slate-900 text-slate-700 dark:text-slate-200">
               {mobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <div
-              onClick={() => { setSection('home'); setSearchQuery(''); }}
-              className="flex items-center gap-2.5 cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-blue-600/30">
+            <button onClick={() => setMobileSearch(!mobileSearch)} className="sm:hidden p-2 rounded-xl bg-blue-50/80 dark:bg-slate-900 text-blue-600 dark:text-cyan-400">
+              <Search className="w-5 h-5" />
+            </button>
+            <div onClick={() => { setSection('home'); setSearchQuery(''); }} className="flex items-center gap-2.5 cursor-pointer group">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 animate-gradient flex items-center justify-center text-white shadow-lg shadow-blue-600/35 group-hover:scale-105 transition">
                 <Music className="w-5 h-5" />
               </div>
               <div className="leading-none">
-                <span className="font-black text-lg tracking-tight text-blue-700 dark:text-white">CHOICY</span>
-                <span className="font-black text-lg tracking-tight text-cyan-500 ml-1">MUSIC</span>
-                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 hidden sm:block">
-                  Nigeria • Africa • Global
-                </p>
+                <span className="font-black text-lg sm:text-xl tracking-tight text-blue-700 dark:text-white">CHOICY</span>
+                <span className="font-black text-lg sm:text-xl tracking-tight text-cyan-500 ml-1">MUSIC</span>
+                <div className="hidden md:flex items-center gap-1.5 mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Live Ecosystem</span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Global Search */}
-          <div className="relative flex-1 max-w-xl">
-            <Search className="w-4 h-4 text-blue-500 absolute left-3.5 top-3" />
+          {/* Search Bar (Desktop) */}
+          <div className="relative hidden sm:block flex-1 max-w-md lg:max-w-xl">
+            <Search className="w-4 h-4 text-blue-500 absolute left-4 top-3.5" />
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search songs, gospel, Afrobeats, hymns, lyrics, artists..."
-              className="w-full pl-10 pr-4 py-2 rounded-full border border-blue-200 dark:border-slate-700 bg-blue-50/50 dark:bg-slate-900/90 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+              placeholder="Search songs, artists, gospel, hymns, lyrics..."
+              className="w-full pl-11 pr-4 py-2.5 rounded-full border border-blue-200/80 dark:border-slate-700 bg-blue-50/50 dark:bg-slate-900/90 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 transition"
             />
             {searchResults && (
               <div className="absolute top-12 inset-x-0 rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 shadow-2xl p-4 max-h-96 overflow-y-auto z-50 space-y-3">
                 <div className="flex justify-between items-center text-xs font-bold text-slate-400">
-                  <span>Instant Results</span>
+                  <span>Search Results</span>
                   <button onClick={() => setSearchQuery('')} className="text-blue-600">Clear</button>
                 </div>
-                {searchResults.songs?.length > 0 && (
-                  <div>
-                    <p className="text-[11px] font-bold uppercase text-blue-600 mb-1">Songs</p>
-                    {searchResults.songs.map((s) => (
-                      <div
-                        key={s.id}
-                        onClick={() => { openSongDetail(s); setSearchQuery(''); }}
-                        className="flex items-center justify-between p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <img src={s.cover_url} alt={s.title} className="w-9 h-9 rounded-lg object-cover" />
-                          <div>
-                            <p className="text-xs font-bold">{s.title}</p>
-                            <p className="text-[11px] text-slate-500">{s.artist_name}</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); playTrack(s); }}
-                          className="p-1.5 rounded-full bg-blue-600 text-white"
-                        >
-                          <Play className="w-3 h-3 fill-current" />
-                        </button>
+                {searchResults.songs?.map((s) => (
+                  <div key={s.id} onClick={() => { openSongDetail(s); setSearchQuery(''); }} className="flex items-center justify-between p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer">
+                    <div className="flex items-center gap-2.5">
+                      <img src={s.cover_url || FALLBACK_COVER} onError={handleImgError} alt={s.title} className="w-9 h-9 rounded-lg object-cover" />
+                      <div>
+                        <p className="text-xs font-bold">{s.title}</p>
+                        <p className="text-[11px] text-slate-500">{s.artist_name}</p>
                       </div>
-                    ))}
+                    </div>
+                    <button onClick={(e) => { e.stopPropagation(); playTrack(s); }} className="p-1.5 rounded-full bg-blue-600 text-white">
+                      <Play className="w-3 h-3 fill-current" />
+                    </button>
                   </div>
-                )}
-                {searchResults.hymns?.length > 0 && (
-                  <div>
-                    <p className="text-[11px] font-bold uppercase text-blue-600 mb-1">Hymns</p>
-                    {searchResults.hymns.map((h) => (
-                      <div
-                        key={h.id}
-                        onClick={() => { setSection('hymns'); setSearchQuery(''); }}
-                        className="p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer text-xs"
-                      >
-                        <strong>#{h.number}</strong> — {h.title} ({h.composer})
-                      </div>
-                    ))}
+                ))}
+                {searchResults.hymns?.map((h) => (
+                  <div key={h.id} onClick={() => { setSection('hymns'); setSearchQuery(''); }} className="p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer text-xs">
+                    <strong>Hymn #{h.number}</strong> — {h.title}
                   </div>
-                )}
+                ))}
               </div>
             )}
           </div>
 
-          {/* Right Actions */}
           <div className="flex items-center gap-2">
-            {user && user.role === 'listener' && (
-              <button
-                onClick={() => setSection('listener-dashboard')}
-                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold cursor-pointer"
-              >
-                My Dashboard
-              </button>
-            )}
-            {user && (user.role === 'artist' || user.role === 'admin') && (
-              <button
-                onClick={() => setSection('artist-portal')}
-                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold cursor-pointer"
-              >
-                <UploadCloud className="w-3.5 h-3.5" /> Artist Studio
-              </button>
-            )}
-            {user && user.role === 'label' && (
-              <button
-                onClick={() => setSection('label-dashboard')}
-                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold cursor-pointer"
-              >
-                Label Portal
-              </button>
-            )}
-            {user && user.role === 'advertiser' && (
-              <button
-                onClick={() => setSection('advertiser-dashboard')}
-                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold cursor-pointer"
-              >
-                Ad Portal
-              </button>
-            )}
-            {user && user.role === 'organiser' && (
-              <button
-                onClick={() => setSection('organiser-dashboard')}
-                className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-bold cursor-pointer"
-              >
-                Organiser Hub
-              </button>
-            )}
-            {user && user.role === 'admin' && (
-              <button
-                onClick={() => setSection('admin')}
-                className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-blue-200 dark:border-slate-700 text-xs font-bold hover:border-blue-500 transition cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-600" /> Admin
-              </button>
-            )}
             <button
               onClick={toggleTheme}
-              className="p-2.5 rounded-full bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-cyan-400 hover:scale-105 transition cursor-pointer"
-              title={dark ? 'Switch to Crisp White & Blue' : 'Switch to Spotify Dark Mode'}
+              className="p-2.5 rounded-full bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-cyan-400 cursor-pointer"
+              title={dark ? 'White & Blue Mode' : 'Dark Mode'}
             >
               {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             {user ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden sm:inline px-3 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold">
-                  {user.username} ({user.role})
-                </span>
-                <button
-                  onClick={() => { logout(); setSection('home'); }}
-                  className="p-2 rounded-full text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-slate-800 cursor-pointer"
-                  title="Sign Out"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                onClick={openUserDashboard}
+                className="px-3.5 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">My Dashboard</span>
+              </button>
             ) : (
               <button
                 onClick={() => setAuthOpen(true)}
-                className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
+                className="px-3.5 sm:px-4 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5" /> Login / Register
+                <LogIn className="w-3.5 h-3.5" /> <span>Login</span>
               </button>
             )}
           </div>
         </div>
+
+        {/* Mobile Expandable Search */}
+        {mobileSearch && (
+          <div className="sm:hidden px-3 pb-3">
+            <input
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search songs, artists, hymns..."
+              className="w-full px-4 py-2 rounded-full border border-blue-200 dark:border-slate-700 bg-blue-50/60 dark:bg-slate-900 text-sm outline-none"
+            />
+          </div>
+        )}
       </header>
 
-      <div className="max-w-[1600px] mx-auto flex">
-        {/* Left Sidebar */}
+      <div className="max-w-[1680px] mx-auto relative">
+        {/* Left Sticky Sidebar (Inspired by Reference Image 3) */}
         <aside
           className={`${
             mobileMenu ? 'fixed inset-y-16 left-0 z-40 w-64 block' : 'hidden'
-          } lg:block lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] w-64 shrink-0 bg-white dark:bg-[#080D1A] border-r border-blue-100 dark:border-blue-950/60 p-4 overflow-y-auto`}
+          } lg:block lg:fixed lg:top-16 lg:bottom-0 lg:w-60 bg-white/95 dark:bg-[#080D1A]/95 backdrop-blur-xl border-r border-blue-100 dark:border-blue-950/60 p-4 pb-28 overflow-y-auto z-20 space-y-6`}
         >
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const active = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => { setSection(item.id); setMobileMenu(false); }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-md shadow-blue-600/25'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900 hover:text-blue-600 dark:hover:text-white'
-                  }`}
-                >
-                  <item.icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          {[
+            { title: 'DISCOVER', items: navDiscover },
+            { title: 'LIBRARY', items: navLibrary },
+            { title: 'ECOSYSTEM', items: navEcosystem },
+          ].map((grp) => (
+            <div key={grp.title}>
+              <p className="px-3 text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">{grp.title}</p>
+              <nav className="space-y-1">
+                {grp.items.map((item) => {
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => { setSection(item.id); setMobileMenu(false); }}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
+                        active
+                          ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md shadow-blue-600/25'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900 hover:text-blue-600 dark:hover:text-white'
+                      }`}
+                    >
+                      <item.icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          ))}
 
-          <div className="mt-6 pt-5 border-t border-blue-100 dark:border-slate-800 space-y-2">
-            <p className="px-3 text-[10px] font-black uppercase tracking-widest text-slate-400">
-              {user ? 'Your Portal' : 'Creator & Business'}
-            </p>
-            {!user && (
+          <div className="pt-3 border-t border-blue-100 dark:border-slate-800 space-y-1.5">
+            {user ? (
+              <button
+                onClick={() => { openUserDashboard(); setMobileMenu(false); }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-cyan-300 cursor-pointer"
+              >
+                <LayoutDashboard className="w-4 h-4" /> Open {user.role} Studio
+              </button>
+            ) : (
               <>
-                <button
-                  onClick={() => { setAuthOpen(true); setMobileMenu(false); }}
-                  className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900 cursor-pointer"
-                >
+                <button onClick={() => { setAuthOpen(true); setMobileMenu(false); }} className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900 cursor-pointer">
                   <UploadCloud className="w-4 h-4" /> Artist Registration
                 </button>
-                <button
-                  onClick={() => { setAuthOpen(true); setMobileMenu(false); }}
-                  className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900 cursor-pointer"
-                >
+                <button onClick={() => { setAuthOpen(true); setMobileMenu(false); }} className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900 cursor-pointer">
                   <Megaphone className="w-4 h-4" /> Advertise With Us
                 </button>
               </>
             )}
-            {user && (
-              <button
-                onClick={() => { setSection('listener-dashboard'); setMobileMenu(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  section === 'listener-dashboard' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                <Heart className="w-4 h-4" /> Listener Dashboard
-              </button>
-            )}
-            {user && (user.role === 'artist' || user.role === 'admin') && (
-              <button
-                onClick={() => { setSection('artist-portal'); setMobileMenu(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  section === 'artist-portal' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                <Megaphone className="w-4 h-4" /> Artist Studio
-              </button>
-            )}
-            {user && (user.role === 'label' || user.role === 'admin') && (
-              <button
-                onClick={() => { setSection('label-dashboard'); setMobileMenu(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  section === 'label-dashboard' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                <Users className="w-4 h-4" /> Record Label Hub
-              </button>
-            )}
-            {user && (user.role === 'advertiser' || user.role === 'admin') && (
-              <button
-                onClick={() => { setSection('advertiser-dashboard'); setMobileMenu(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  section === 'advertiser-dashboard' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                <Megaphone className="w-4 h-4" /> Advertiser Portal
-              </button>
-            )}
-            {user && (user.role === 'organiser' || user.role === 'admin') && (
-              <button
-                onClick={() => { setSection('organiser-dashboard'); setMobileMenu(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  section === 'organiser-dashboard' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                <Calendar className="w-4 h-4" /> Organiser Hub
-              </button>
-            )}
-            {user && user.role === 'admin' && (
-              <button
-                onClick={() => { setSection('admin'); setMobileMenu(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  section === 'admin' ? 'bg-blue-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:bg-blue-50 dark:hover:bg-slate-900'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" /> Admin Control
-              </button>
-            )}
-          </div>
-
-          <div className="mt-6 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-600 text-white p-4 space-y-2 shadow-lg shadow-blue-600/20">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold">
-              <Crown className="w-4 h-4 text-yellow-300" /> Choicy Premium
-            </div>
-            <p className="text-[11px] text-blue-100 leading-relaxed">
-              Ad-free streaming, exclusive gospel & Afrobeats drops, and artist analytics.
-            </p>
-            <button
-              onClick={() => setSection('artist-portal')}
-              className="w-full py-1.5 rounded-lg bg-white text-blue-700 text-xs font-bold cursor-pointer"
-            >
-              Explore Packages
-            </button>
           </div>
         </aside>
 
-        {/* Main Content */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-10">
+        {/* Main Content Area */}
+        <main className="lg:ml-60 min-w-0 p-3.5 sm:p-6 lg:p-7">
+          {section === 'home' && !homeData && (
+            <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-blue-900/40 p-8 text-center space-y-3">
+              {homeError ? (
+                <>
+                  <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Cannot reach Choicy Music Backend</h2>
+                  <p className="text-sm text-slate-500 max-w-md mx-auto">
+                    Start the Django server in a second terminal with <code className="px-2 py-0.5 rounded bg-blue-50 dark:bg-slate-900 text-blue-600">cd backend && .venv\Scripts\python manage.py runserver</code>, then click Retry.
+                  </p>
+                  <button onClick={loadHome} className="px-5 py-2.5 rounded-full bg-blue-600 text-white text-sm font-bold cursor-pointer">
+                    Retry Connection
+                  </button>
+                </>
+              ) : (
+                <p className="text-sm font-semibold text-slate-400 animate-pulse">Loading Choicy Music catalog...</p>
+              )}
+            </div>
+          )}
           {section === 'home' && homeData && (
-            <>
-              {/* Hero Spotlight */}
-              {heroTrack && (
-                <section className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-600 text-white shadow-2xl shadow-blue-600/25">
-                  <div className="absolute inset-0 opacity-25">
-                    <img src={heroTrack.cover_url} alt={heroTrack.title} className="w-full h-full object-cover blur-sm scale-105" />
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {/* Center Stage (9 cols on xl) */}
+              <div className="xl:col-span-9 space-y-7 min-w-0">
+                {/* Greeting + Shortcuts Row (Image 3) */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                        {user ? `Hi! ${user.first_name || user.username}` : 'Welcome to Choicy Music'}
+                      </h1>
+                      <p className="text-sm text-slate-500">What music would you like to hear today?</p>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-1 bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 rounded-full p-1">
+                      {['Day', 'Week', 'Month'].map((p) => (
+                        <button
+                          key={p}
+                          onClick={() => setTopPeriod(p)}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                            topPeriod === p ? 'bg-blue-600 text-white' : 'text-slate-500'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="relative z-10 p-6 sm:p-10 flex flex-col md:flex-row items-center gap-6 sm:gap-10">
-                    <img
-                      src={heroTrack.cover_url}
-                      alt={heroTrack.title}
-                      className="w-44 h-44 sm:w-56 sm:h-56 rounded-2xl object-cover shadow-2xl ring-2 ring-white/30 shrink-0"
-                    />
-                    <div className="space-y-4 text-center md:text-left">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-bold uppercase tracking-widest">
-                        <Sparkles className="w-3.5 h-3.5 text-cyan-300" /> Featured Spotlight • {heroTrack.genre}
-                      </span>
-                      <h1 className="text-3xl sm:text-5xl font-black tracking-tight">{heroTrack.title}</h1>
-                      <p className="text-blue-100 text-sm sm:text-base max-w-xl">
-                        {heroTrack.artist_name} — {heroTrack.description}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-1">
+
+                  {/* Horizontal Scrollable Shortcut Pills */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    {shortcutGenres.map((g) => (
+                      <button
+                        key={g}
+                        onClick={() => { setGenreFilter(g); setSection('music'); }}
+                        className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                          g === 'All'
+                            ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white border-transparent shadow-md shadow-blue-600/20'
+                            : 'bg-white dark:bg-[#0D1322] border-blue-100 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                        }`}
+                      >
+                        {g === 'All' ? 'All Hits' : g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Mobile Coverflow Carousel (Inspired by Image 2) */}
+                <section className="sm:hidden space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-extrabold">Top Music</h2>
+                    <div className="flex items-center gap-1 bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 rounded-full p-0.5">
+                      {['Day', 'Week', 'Month'].map((p) => (
                         <button
-                          onClick={() => playTrack(heroTrack, homeData.trending_songs)}
-                          className="px-6 py-3 rounded-full bg-white text-blue-700 hover:bg-blue-50 font-extrabold text-sm flex items-center gap-2 shadow-xl cursor-pointer transition"
+                          key={p}
+                          onClick={() => setTopPeriod(p)}
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            topPeriod === p ? 'bg-blue-600 text-white' : 'text-slate-400'
+                          }`}
                         >
-                          <Play className="w-4 h-4 fill-current" /> Stream Now
+                          {p}
                         </button>
-                        <button
-                          onClick={() => openSongDetail(heroTrack)}
-                          className="px-5 py-3 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold text-sm backdrop-blur-md cursor-pointer transition"
-                        >
-                          Lyrics & Details
-                        </button>
-                        {heroTrack.is_download_authorized && (
-                          <button
-                            onClick={() => handleDownload(heroTrack)}
-                            className="px-5 py-3 rounded-full bg-cyan-500/30 hover:bg-cyan-500/45 text-white font-bold text-sm flex items-center gap-1.5 cursor-pointer transition"
-                          >
-                            <Download className="w-4 h-4" /> Free Download
-                          </button>
-                        )}
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
+                    {homeData.trending_songs?.slice(0, 6).map((s, idx) => (
+                      <div
+                        key={s.id}
+                        onClick={() => playTrack(s, homeData.trending_songs)}
+                        className={`snap-center shrink-0 relative rounded-2xl overflow-hidden shadow-xl cursor-pointer ${
+                          idx === 0 ? 'w-52 h-52 ring-2 ring-blue-500' : 'w-44 h-44 mt-4 opacity-90'
+                        }`}
+                      >
+                        <img src={s.cover_url || FALLBACK_COVER} onError={handleImgError} alt={s.title} className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+                        <div className="absolute bottom-3 inset-x-3 text-white text-center">
+                          <p className="font-extrabold text-sm truncate">{s.title}</p>
+                          <p className="text-[11px] text-blue-200 truncate">{s.artist_name}</p>
+                        </div>
                       </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Desktop Wide Trending Spotlight Banner (Inspired by Image 3) */}
+                {heroTrack && (
+                  <section className="hidden sm:block relative rounded-3xl overflow-hidden bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-600 text-white shadow-2xl shadow-blue-600/20 glow-blue">
+                    <div className="absolute inset-0 opacity-30">
+                      <img src={heroTrack.cover_url || FALLBACK_COVER} onError={handleImgError} alt={heroTrack.title} className="w-full h-full object-cover blur-sm scale-105" />
+                    </div>
+                    <div className="relative z-10 p-7 lg:p-8 flex items-center justify-between gap-6">
+                      <div className="space-y-3 max-w-lg">
+                        <span className="text-[11px] font-extrabold uppercase tracking-widest text-cyan-200">
+                          TRENDING SPOTLIGHT • {heroTrack.genre}
+                        </span>
+                        <h2 className="text-3xl lg:text-4xl font-black tracking-tight uppercase leading-none">
+                          {heroTrack.title}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-blue-100">{heroTrack.artist_name} — {heroTrack.description}</p>
+                        <div className="flex items-center gap-3 pt-1">
+                          <button
+                            onClick={() => playTrack(heroTrack, homeData.trending_songs)}
+                            className="px-5 py-2.5 rounded-full bg-white text-blue-700 hover:bg-blue-50 font-extrabold text-xs flex items-center gap-2 shadow-lg cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-current" /> Play
+                          </button>
+                          <button
+                            onClick={() => openArtistProfile(heroTrack.artist)}
+                            className="px-5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold text-xs backdrop-blur-md cursor-pointer"
+                          >
+                            + Follow
+                          </button>
+                        </div>
+                      </div>
+                      <img
+                        src={heroTrack.cover_url || FALLBACK_COVER}
+                        onError={handleImgError}
+                        alt={heroTrack.title}
+                        className="w-36 h-36 lg:w-44 lg:h-44 rounded-2xl object-cover shadow-2xl ring-2 ring-white/30 shrink-0"
+                      />
+                    </div>
+                  </section>
+                )}
+
+                {/* Newest Tracks Compact List (Inspired by Image 2) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-extrabold">Newest Releases</h2>
+                    <button onClick={() => setSection('music')} className="text-xs font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
+                      View All <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {homeData.latest_releases?.slice(0, 4).map((song) => (
+                      <div
+                        key={song.id}
+                        onClick={() => openSongDetail(song)}
+                        className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/95 dark:bg-[#0D1322]/95 border border-blue-100/80 dark:border-slate-800 hover:border-blue-400 transition cursor-pointer shadow-sm"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); playTrack(song, homeData.latest_releases); }}
+                            className="w-9 h-9 rounded-full bg-blue-50 dark:bg-slate-800 hover:bg-blue-600 hover:text-white text-blue-600 dark:text-cyan-400 flex items-center justify-center shrink-0 transition cursor-pointer"
+                          >
+                            <Play className="w-4 h-4 fill-current ml-0.5" />
+                          </button>
+                          <img src={song.cover_url || FALLBACK_COVER} onError={handleImgError} alt={song.title} className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-extrabold truncate">{song.title}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{song.artist_name}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 text-slate-400 shrink-0">
+                          {song.is_download_authorized && (
+                            <button onClick={(e) => { e.stopPropagation(); handleDownload(song); }} className="p-1.5 hover:text-blue-600"><Download className="w-3.5 h-3.5" /></button>
+                          )}
+                          <button onClick={(e) => { e.stopPropagation(); handleLike(song); }} className={`p-1.5 hover:text-blue-600 ${likedIds.includes(song.id) ? 'text-blue-600' : ''}`}>
+                            <Heart className={`w-3.5 h-3.5 ${likedIds.includes(song.id) ? 'fill-current' : ''}`} />
+                          </button>
+                          <button onClick={(e) => { e.stopPropagation(); addToQueue(song); notify('Added to queue'); }} className="p-1.5 hover:text-blue-600 hidden sm:inline-flex">
+                            <ListMusic className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Best Of / Official Playlists (4-card row like Image 3 + horizontal scroll on mobile like Image 2) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-extrabold">Play Lists & Best Of</h2>
+                    <button onClick={() => setSection('playlists')} className="text-xs font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
+                      View All <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex sm:grid sm:grid-cols-2 md:grid-cols-4 gap-3.5 overflow-x-auto no-scrollbar pb-1">
+                    {homeData.official_playlists?.map((pl) => (
+                      <div
+                        key={pl.id}
+                        onClick={() => pl.songs_detail?.length && playTrack(pl.songs_detail[0], pl.songs_detail)}
+                        className="group relative shrink-0 w-44 sm:w-auto aspect-square rounded-2xl overflow-hidden cursor-pointer shadow-md"
+                      >
+                        <img src={pl.cover_url || FALLBACK_COVER} onError={handleImgError} alt={pl.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+                        <div className="absolute bottom-3 inset-x-3 flex items-end justify-between text-white">
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-xs truncate">{pl.name}</p>
+                            <p className="text-[10px] text-blue-200">{pl.song_count} Songs</p>
+                          </div>
+                          <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center shrink-0 shadow">
+                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {homeData.popular_albums?.slice(0, 2).map((alb) => (
+                      <div
+                        key={alb.id}
+                        onClick={() => alb.songs?.length && playTrack(alb.songs[0], alb.songs)}
+                        className="group relative shrink-0 w-44 sm:w-auto aspect-square rounded-2xl overflow-hidden cursor-pointer shadow-md"
+                      >
+                        <img src={alb.cover_url || FALLBACK_COVER} onError={handleImgError} alt={alb.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+                        <span className="absolute bottom-12 left-3 px-2 py-0.5 rounded-full bg-blue-600/90 text-white text-[10px] font-bold">
+                          {alb.songs?.length || 1} ♫
+                        </span>
+                        <div className="absolute bottom-3 inset-x-3 flex items-end justify-between text-white">
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-xs truncate">{alb.title}</p>
+                            <p className="text-[10px] text-blue-200 truncate">{alb.artist_name}</p>
+                          </div>
+                          <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center shrink-0 shadow">
+                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Featured Gospel & Worship */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-extrabold">Featured Gospel & Worship</h2>
+                    <button onClick={() => setSection('gospel')} className="text-sm font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
+                      View All <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    {homeData.featured_gospel?.slice(0, 4).map((song) => (
+                      <SongCard key={song.id} song={song} list={homeData.featured_gospel} onSelectSong={openSongDetail} onLike={handleLike} isLiked={likedIds.includes(song.id)} onDownload={handleDownload} />
+                    ))}
+                  </div>
+                </section>
+
+                {/* Featured Artists & Ministers */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-extrabold">Featured Artists & Ministers</h2>
+                    <button onClick={() => setSection('artists')} className="text-sm font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
+                      All Artists <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    {homeData.featured_artists?.slice(0, 4).map((a) => (
+                      <div
+                        key={a.id}
+                        onClick={() => openArtistProfile(a.id)}
+                        className="group rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-4 text-center cursor-pointer hover:border-blue-400 hover:-translate-y-1 hover:shadow-xl transition-all duration-300"
+                      >
+                        <img src={a.avatar_url || FALLBACK_COVER} onError={handleImgError} alt={a.stage_name} className="w-20 h-20 mx-auto rounded-full object-cover ring-2 ring-blue-500/30 group-hover:scale-105 transition" />
+                        <h3 className="font-bold text-sm mt-3 truncate flex items-center justify-center gap-1">
+                          {a.stage_name} {a.is_verified && <BadgeCheck className="w-4 h-4 text-blue-600 shrink-0" />}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-0.5">{a.primary_genre} • {formatNumber(a.monthly_listeners)}/mo</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Latest Music Videos */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-extrabold">Latest Music Videos</h2>
+                    <button onClick={() => setSection('videos')} className="text-sm font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
+                      View All <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {homeData.latest_videos?.slice(0, 4).map((v) => (
+                      <div key={v.id} onClick={() => setSection('videos')} className="group rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-400 hover:-translate-y-1 transition-all duration-300 shadow-sm">
+                        <div className="relative aspect-video bg-slate-900 overflow-hidden">
+                          <img src={v.thumbnail_url || FALLBACK_COVER} onError={handleImgError} alt={v.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                          <div className="absolute inset-0 bg-slate-950/30 flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg">
+                              <Play className="w-4 h-4 fill-current ml-0.5" />
+                            </div>
+                          </div>
+                        </div>
+                        <div className="p-3.5">
+                          <h3 className="font-bold text-sm truncate">{v.title}</h3>
+                          <p className="text-xs text-slate-500 mt-0.5">{v.artist_name} • {formatNumber(v.views_count)} views</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Entertainment News & Hymns Spotlight */}
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-lg font-extrabold">Entertainment Newsroom</h2>
+                      <button onClick={() => setSection('news')} className="text-xs font-bold text-blue-600 cursor-pointer">All News →</button>
+                    </div>
+                    <div className="space-y-2.5">
+                      {homeData.entertainment_news?.slice(0, 3).map((n) => (
+                        <div key={n.id} onClick={() => setSection('news')} className="flex gap-3 p-2.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-slate-800/60 cursor-pointer transition">
+                          <img src={n.featured_image || FALLBACK_COVER} onError={handleImgError} alt={n.title} className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                          <div className="min-w-0">
+                            <span className="text-[11px] font-bold uppercase text-blue-600">{n.category}</span>
+                            <h3 className="font-bold text-sm line-clamp-2 mt-0.5">{n.title}</h3>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-lg font-extrabold">Hymns & Worship Library</h2>
+                      <button onClick={() => setSection('hymns')} className="text-xs font-bold text-blue-600 cursor-pointer">All Hymns →</button>
+                    </div>
+                    <div className="space-y-2.5">
+                      {homeData.hymns_spotlight?.slice(0, 4).map((h) => (
+                        <div key={h.id} onClick={() => setSection('hymns')} className="flex items-center justify-between p-2.5 rounded-2xl hover:bg-blue-50 dark:hover:bg-slate-800/60 cursor-pointer transition">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold truncate">#{h.number} — {h.title}</p>
+                            <p className="text-xs text-slate-500 truncate">{h.first_line}</p>
+                          </div>
+                          <span className="text-xs font-bold text-blue-600 shrink-0 ml-2">{h.composer}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </section>
-              )}
 
-              {/* Trending Songs */}
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">Trending on Choicy</h2>
-                    <p className="text-xs text-slate-500">Most streamed Nigerian, African & Gospel hits right now</p>
+                {/* Concerts & Events Masonry (Inspired by Image 2) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-lg font-extrabold">Concerts & Gospel Events</h2>
+                      <p className="text-xs text-slate-500">Live music experiences across Nigeria & Africa</p>
+                    </div>
+                    <button onClick={() => setSection('events')} className="text-xs font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
+                      View All <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <button onClick={() => setSection('charts')} className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
-                    View Top Charts →
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
-                  {homeData.trending_songs?.slice(0, 5).map((song) => (
-                    <SongCard
-                      key={song.id}
-                      song={song}
-                      list={homeData.trending_songs}
-                      onSelectSong={openSongDetail}
-                      onLike={handleLike}
-                      isLiked={likedIds.includes(song.id)}
-                      onDownload={handleDownload}
-                    />
-                  ))}
-                </div>
-              </section>
-
-              {/* Featured Gospel Music */}
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">Featured Gospel & Worship</h2>
-                    <p className="text-xs text-slate-500">Anointed praise, worship, and Afro-gospel releases</p>
+                  <div className="grid grid-cols-2 gap-3.5">
+                    {homeData.upcoming_events?.slice(0, 2).map((ev) => (
+                      <div key={ev.id} onClick={() => setSection('events')} className="group relative h-48 sm:h-56 rounded-2xl overflow-hidden cursor-pointer shadow-lg">
+                        <img src={ev.banner_url || FALLBACK_COVER} onError={handleImgError} alt={ev.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
+                        <div className="absolute bottom-3.5 inset-x-3.5 text-white">
+                          <span className="px-2 py-0.5 rounded-full bg-blue-600 text-[10px] font-bold">From ₦{ev.ticket_price_ngn.toLocaleString()}</span>
+                          <h3 className="font-extrabold text-sm sm:text-base mt-1 line-clamp-1">{ev.title}</h3>
+                          <p className="text-[11px] text-blue-200 truncate">{ev.venue}, {ev.location}</p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <button onClick={() => setSection('gospel')} className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
-                    Explore Gospel →
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
-                  {homeData.featured_gospel?.slice(0, 5).map((song) => (
-                    <SongCard
-                      key={song.id}
-                      song={song}
-                      list={homeData.featured_gospel}
-                      onSelectSong={openSongDetail}
-                      onLike={handleLike}
-                      isLiked={likedIds.includes(song.id)}
-                      onDownload={handleDownload}
-                    />
-                  ))}
-                </div>
-              </section>
+                </section>
 
-              {/* Featured Artists */}
-              <section className="space-y-4">
+                {/* Redesigned Compact Subscribe Card */}
+                <section className="relative overflow-hidden rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-200/80 dark:border-blue-900/50 p-5 sm:p-6 shadow-lg shadow-blue-600/5 flex flex-col md:flex-row items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center shrink-0 shadow-lg shadow-blue-600/30">
+                      <Mail className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-cyan-400">Weekly Dispatch</span>
+                      <h3 className="text-base sm:text-lg font-extrabold">Stay Tuned to Choicy Music</h3>
+                      <p className="text-xs text-slate-500">Top 100 Nigeria charts, gospel drops & concert alerts.</p>
+                    </div>
+                  </div>
+                  <form onSubmit={handleNewsletter} className="flex w-full md:w-auto items-center bg-blue-50/70 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 rounded-full p-1">
+                    <input
+                      type="email"
+                      required
+                      value={newsletterEmail}
+                      onChange={(e) => setNewsletterEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="flex-1 md:w-56 bg-transparent px-4 py-2 text-xs sm:text-sm outline-none"
+                    />
+                    <button className="px-5 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold text-xs shadow cursor-pointer">
+                      Subscribe
+                    </button>
+                  </form>
+                </section>
+              </div>
+
+              {/* Right Rail: Sticky TOP CHARTS / QUICK PLAY (3 cols on xl, Inspired by Image 3) */}
+              <aside className="xl:col-span-3 rounded-3xl bg-white/95 dark:bg-[#0D1322]/95 border border-blue-100 dark:border-blue-900/40 p-5 shadow-lg space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto self-start">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">Featured Artists & Ministers</h2>
-                  <button onClick={() => setSection('artists')} className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
-                    All Artists →
-                  </button>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-blue-600" /> TOP CHARTS
+                  </h3>
+                  <button onClick={() => setSection('charts')} className="text-xs font-bold text-blue-600 dark:text-cyan-400 cursor-pointer">View All</button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-4">
-                  {homeData.featured_artists?.slice(0, 6).map((a) => (
+                <div className="space-y-2">
+                  {homeData.top_charts?.slice(0, 8).map((s, idx) => (
                     <div
-                      key={a.id}
-                      onClick={() => openArtistProfile(a.id)}
-                      className="group rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-4 text-center cursor-pointer hover:border-blue-400 hover:shadow-lg transition"
+                      key={s.id}
+                      onClick={() => playTrack(s, homeData.top_charts)}
+                      className="flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800/70 cursor-pointer transition group"
                     >
-                      <img
-                        src={a.avatar_url}
-                        alt={a.stage_name}
-                        className="w-24 h-24 mx-auto rounded-full object-cover ring-2 ring-blue-500/30 group-hover:scale-105 transition"
-                      />
-                      <h3 className="font-bold text-sm mt-3 truncate flex items-center justify-center gap-1">
-                        {a.stage_name}
-                        {a.is_verified && <BadgeCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
-                      </h3>
-                      <p className="text-[11px] text-slate-500">{a.primary_genre} • {formatNumber(a.monthly_listeners)}/mo</p>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-xs font-black text-blue-600 dark:text-cyan-400 w-4">{idx + 1}</span>
+                        <img src={s.cover_url || FALLBACK_COVER} onError={handleImgError} alt={s.title} className="w-11 h-11 rounded-full object-cover shrink-0 ring-1 ring-blue-500/20" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{s.title}</p>
+                          <p className="text-xs text-slate-500 truncate">{s.artist_name}</p>
+                        </div>
+                      </div>
+                      <Play className="w-4 h-4 text-blue-600 dark:text-cyan-400 shrink-0 opacity-70 group-hover:opacity-100" />
                     </div>
                   ))}
                 </div>
-              </section>
-
-              {/* Nigerian, African & International + Albums */}
-              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-extrabold">Choicy Top Charts</h3>
-                    <button onClick={() => setSection('charts')} className="text-xs font-bold text-blue-600 cursor-pointer">Full Chart →</button>
-                  </div>
-                  <div className="space-y-2.5">
-                    {homeData.top_charts?.slice(0, 5).map((s, i) => (
-                      <div
-                        key={s.id}
-                        onClick={() => openSongDetail(s)}
-                        className="flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800/60 cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-6 font-black text-blue-600">{i + 1}</span>
-                          <img src={s.cover_url} alt={s.title} className="w-10 h-10 rounded-lg object-cover" />
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold truncate">{s.title}</p>
-                            <p className="text-xs text-slate-500 truncate">{s.artist_name}</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); playTrack(s, homeData.top_charts); }}
-                          className="p-2 rounded-full bg-blue-600 text-white cursor-pointer"
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-extrabold">Hymns & Worship Spotlight</h3>
-                    <button onClick={() => setSection('hymns')} className="text-xs font-bold text-blue-600 cursor-pointer">All Hymns →</button>
-                  </div>
-                  <div className="space-y-2.5">
-                    {homeData.hymns_spotlight?.slice(0, 5).map((h) => (
-                      <div
-                        key={h.id}
-                        onClick={() => setSection('hymns')}
-                        className="flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800/60 cursor-pointer"
-                      >
-                        <div>
-                          <p className="text-sm font-bold">#{h.number} — {h.title}</p>
-                          <p className="text-xs text-slate-500">{h.first_line}</p>
-                        </div>
-                        <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400">{h.composer}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
-
-              {/* Newsletter & Artist CTA */}
-              <section className="rounded-3xl bg-gradient-to-r from-blue-600 to-blue-800 text-white p-6 sm:p-10 flex flex-col lg:flex-row items-center justify-between gap-6">
-                <div className="space-y-2 max-w-xl">
-                  <h2 className="text-2xl font-extrabold">Stay Tuned to Choicy Music</h2>
-                  <p className="text-sm text-blue-100">
-                    Get weekly Nigerian & African chart updates, new gospel releases, lyrics, and concert alerts.
-                  </p>
-                </div>
-                <form onSubmit={handleNewsletter} className="flex w-full lg:w-auto gap-2">
-                  <input
-                    type="email"
-                    required
-                    value={newsletterEmail}
-                    onChange={(e) => setNewsletterEmail(e.target.value)}
-                    placeholder="Enter your email..."
-                    className="flex-1 sm:w-72 px-4 py-3 rounded-full bg-white text-slate-900 text-sm outline-none"
-                  />
-                  <button className="px-6 py-3 rounded-full bg-slate-950 hover:bg-slate-900 text-white font-bold text-sm cursor-pointer">
-                    Subscribe
-                  </button>
-                </form>
-              </section>
-            </>
+                <button
+                  onClick={() => setSection('charts')}
+                  className="w-full py-2.5 rounded-xl bg-blue-50 dark:bg-slate-900 hover:bg-blue-100 dark:hover:bg-slate-800 text-blue-600 dark:text-cyan-400 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  View Full Charts <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </aside>
+            </div>
           )}
 
           {/* Music Library & Gospel Filterable Views */}
@@ -738,15 +885,7 @@ function ChoicyApp() {
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
                 {filteredSongs.map((song) => (
-                  <SongCard
-                    key={song.id}
-                    song={song}
-                    list={filteredSongs}
-                    onSelectSong={openSongDetail}
-                    onLike={handleLike}
-                    isLiked={likedIds.includes(song.id)}
-                    onDownload={handleDownload}
-                  />
+                  <SongCard key={song.id} song={song} list={filteredSongs} onSelectSong={openSongDetail} onLike={handleLike} isLiked={likedIds.includes(song.id)} onDownload={handleDownload} />
                 ))}
               </div>
             </div>
@@ -759,12 +898,6 @@ function ChoicyApp() {
           {section === 'news' && <NewsView />}
           {section === 'events' && <EventsView notify={notify} />}
           {section === 'playlists' && <PlaylistsView notify={notify} />}
-          {section === 'listener-dashboard' && user && <ListenerDashboardView notify={notify} onSelectSong={openSongDetail} />}
-          {section === 'artist-portal' && user && (user.role === 'artist' || user.role === 'admin') && <ArtistPortalView notify={notify} />}
-          {section === 'label-dashboard' && user && (user.role === 'label' || user.role === 'admin') && <LabelDashboardView notify={notify} />}
-          {section === 'advertiser-dashboard' && user && (user.role === 'advertiser' || user.role === 'admin') && <AdvertiserDashboardView notify={notify} />}
-          {section === 'organiser-dashboard' && user && (user.role === 'organiser' || user.role === 'admin') && <OrganiserDashboardView notify={notify} />}
-          {section === 'admin' && user && user.role === 'admin' && <AdminOverviewView onRefreshHome={loadHome} notify={notify} />}
 
           {/* Artists Directory */}
           {section === 'artists' && (
@@ -772,17 +905,12 @@ function ChoicyApp() {
               <h1 className="text-2xl sm:text-3xl font-extrabold">Artists & Gospel Ministers</h1>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
                 {artists.map((a) => (
-                  <div
-                    key={a.id}
-                    onClick={() => openArtistProfile(a.id)}
-                    className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-5 text-center cursor-pointer hover:border-blue-400 transition"
-                  >
-                    <img src={a.avatar_url} alt={a.stage_name} className="w-28 h-28 mx-auto rounded-full object-cover ring-2 ring-blue-500/30" />
-                    <h3 className="font-bold text-base mt-3 flex items-center justify-center gap-1">
+                  <div key={a.id} onClick={() => openArtistProfile(a.id)} className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-5 text-center cursor-pointer hover:border-blue-400 transition">
+                    <img src={a.avatar_url || FALLBACK_COVER} onError={handleImgError} alt={a.stage_name} className="w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-full object-cover ring-2 ring-blue-500/30" />
+                    <h3 className="font-bold text-sm sm:text-base mt-3 flex items-center justify-center gap-1">
                       {a.stage_name} {a.is_verified && <BadgeCheck className="w-4 h-4 text-blue-600" />}
                     </h3>
-                    <p className="text-xs text-slate-500">{a.primary_genre} • {a.state_city}, {a.country}</p>
-                    <p className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-2">{formatNumber(a.followers_count)} followers</p>
+                    <p className="text-xs text-slate-500">{a.primary_genre} • {a.state_city}</p>
                   </div>
                 ))}
               </div>
@@ -793,26 +921,21 @@ function ChoicyApp() {
           {section === 'albums' && (
             <div className="space-y-6">
               <h1 className="text-2xl sm:text-3xl font-extrabold">Albums, EPs & Live Recordings</h1>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {albums.map((alb) => (
-                  <div key={alb.id} className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 overflow-hidden shadow-sm">
-                    <div className="flex gap-4 p-5">
-                      <img src={alb.cover_url} alt={alb.title} className="w-24 h-24 rounded-2xl object-cover shrink-0" />
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-bold uppercase text-blue-600 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded-full">
-                          {alb.release_type} • {alb.genre}
-                        </span>
-                        <h3 className="font-extrabold text-lg mt-1 truncate">{alb.title}</h3>
-                        <p className="text-xs text-slate-500">{alb.artist_name}</p>
-                        {alb.songs?.length > 0 && (
-                          <button
-                            onClick={() => playTrack(alb.songs[0], alb.songs)}
-                            className="mt-3 px-3.5 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Play className="w-3 h-3 fill-current" /> Play {alb.songs.length} Tracks
-                          </button>
-                        )}
-                      </div>
+                  <div key={alb.id} className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-4 flex gap-4 shadow-sm">
+                    <img src={alb.cover_url || FALLBACK_COVER} onError={handleImgError} alt={alb.title} className="w-24 h-24 rounded-2xl object-cover shrink-0" />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase text-blue-600 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded-full">
+                        {alb.release_type} • {alb.genre}
+                      </span>
+                      <h3 className="font-extrabold text-base mt-1 truncate">{alb.title}</h3>
+                      <p className="text-xs text-slate-500">{alb.artist_name}</p>
+                      {alb.songs?.length > 0 && (
+                        <button onClick={() => playTrack(alb.songs[0], alb.songs)} className="mt-2.5 px-3.5 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                          <Play className="w-3 h-3 fill-current" /> Play {alb.songs.length} Tracks
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -820,73 +943,40 @@ function ChoicyApp() {
             </div>
           )}
 
-          {/* Dedicated Song Detail Page */}
+          {/* Song Detail Page */}
           {section === 'song-detail' && selectedSong && (
             <div className="space-y-6">
               <button onClick={() => setSection('home')} className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 cursor-pointer">
                 <ArrowLeft className="w-4 h-4" /> Back
               </button>
               <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-6 sm:p-8 flex flex-col md:flex-row gap-8">
-                <img src={selectedSong.cover_url} alt={selectedSong.title} className="w-60 h-60 rounded-3xl object-cover shadow-xl shrink-0" />
+                <img src={selectedSong.cover_url || FALLBACK_COVER} onError={handleImgError} alt={selectedSong.title} className="w-56 h-56 rounded-3xl object-cover shadow-xl shrink-0" />
                 <div className="space-y-4 flex-1">
-                  <div className="flex flex-wrap gap-2">
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
-                      {selectedSong.genre}
-                    </span>
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
-                      {selectedSong.region}
-                    </span>
-                  </div>
                   <h1 className="text-3xl font-black">{selectedSong.title}</h1>
-                  <p
-                    onClick={() => openArtistProfile(selectedSong.artist)}
-                    className="text-blue-600 dark:text-blue-400 font-bold cursor-pointer hover:underline inline-flex items-center gap-1"
-                  >
+                  <p onClick={() => openArtistProfile(selectedSong.artist)} className="text-blue-600 dark:text-cyan-400 font-bold cursor-pointer hover:underline inline-flex items-center gap-1">
                     {selectedSong.artist_name} {selectedSong.artist_verified && <BadgeCheck className="w-4 h-4" />}
                   </p>
                   <p className="text-sm text-slate-500">{selectedSong.description}</p>
                   <div className="flex flex-wrap gap-3 pt-2">
-                    <button
-                      onClick={() => playTrack(selectedSong, allSongs)}
-                      className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-blue-600/30 cursor-pointer"
-                    >
+                    <button onClick={() => playTrack(selectedSong, allSongs)} className="px-6 py-3 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center gap-2 cursor-pointer">
                       <Play className="w-4 h-4 fill-current" /> Play Song
                     </button>
                     {selectedSong.is_download_authorized && (
-                      <button
-                        onClick={() => handleDownload(selectedSong)}
-                        className="px-5 py-3 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold text-sm flex items-center gap-2 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4" /> Authorised Download
+                      <button onClick={() => handleDownload(selectedSong)} className="px-5 py-3 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-cyan-300 font-bold text-sm flex items-center gap-2 cursor-pointer">
+                        <Download className="w-4 h-4" /> Download
                       </button>
                     )}
-                    <button
-                      onClick={() => handleLike(selectedSong)}
-                      className="px-4 py-3 rounded-full border border-blue-200 dark:border-slate-700 text-sm font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
+                    <button onClick={() => handleLike(selectedSong)} className="px-4 py-3 rounded-full border border-blue-200 dark:border-slate-700 text-sm font-bold flex items-center gap-1.5 cursor-pointer">
                       <Heart className={`w-4 h-4 ${likedIds.includes(selectedSong.id) ? 'fill-blue-600 text-blue-600' : ''}`} />
                       {formatNumber(selectedSong.likes_count)}
-                    </button>
-                    <button
-                      onClick={() => { addToQueue(selectedSong); notify('Added to Queue'); }}
-                      className="px-4 py-3 rounded-full border border-blue-200 dark:border-slate-700 text-sm font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" /> Queue
-                    </button>
-                    <button
-                      onClick={() => { navigator.clipboard?.writeText(window.location.href); notify('Song link copied!'); }}
-                      className="px-4 py-3 rounded-full border border-blue-200 dark:border-slate-700 text-sm font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Share2 className="w-4 h-4" /> Share
                     </button>
                   </div>
                 </div>
               </div>
-
               <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-6 sm:p-8">
                 <h2 className="text-lg font-extrabold mb-3">Official Lyrics</h2>
                 <pre className="whitespace-pre-wrap font-sans text-base leading-relaxed text-slate-700 dark:text-slate-200">
-                  {selectedSong.lyrics_text || 'Lyrics not yet submitted for this release.'}
+                  {selectedSong.lyrics_text || 'Lyrics not yet submitted.'}
                 </pre>
               </div>
             </div>
@@ -899,53 +989,59 @@ function ChoicyApp() {
                 <ArrowLeft className="w-4 h-4" /> All Artists
               </button>
               <div className="rounded-3xl bg-gradient-to-r from-blue-800 to-blue-600 text-white p-8 flex flex-col sm:flex-row items-center gap-6">
-                <img src={selectedArtist.artist.avatar_url} alt={selectedArtist.artist.stage_name} className="w-32 h-32 rounded-full object-cover ring-4 ring-white/30" />
+                <img src={selectedArtist.artist.avatar_url || FALLBACK_COVER} onError={handleImgError} alt={selectedArtist.artist.stage_name} className="w-28 h-28 rounded-full object-cover ring-4 ring-white/30" />
                 <div className="space-y-2 text-center sm:text-left">
-                  <h1 className="text-3xl font-black flex items-center justify-center sm:justify-start gap-2">
-                    {selectedArtist.artist.stage_name}
-                    {selectedArtist.artist.is_verified && <BadgeCheck className="w-6 h-6 text-cyan-300" />}
-                  </h1>
+                  <h1 className="text-3xl font-black">{selectedArtist.artist.stage_name}</h1>
                   <p className="text-blue-100 text-sm">{selectedArtist.artist.bio}</p>
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 pt-2">
-                    <button
-                      onClick={() => handleFollowArtist(selectedArtist.artist)}
-                      className="px-5 py-2 rounded-full bg-white text-blue-700 font-bold text-xs cursor-pointer"
-                    >
-                      {followedIds.includes(selectedArtist.artist.id) ? 'Following ✓' : '+ Follow Artist'}
-                    </button>
-                    <span className="text-xs text-blue-100">{formatNumber(selectedArtist.artist.monthly_listeners)} monthly listeners</span>
-                  </div>
+                  <button onClick={() => handleFollowArtist(selectedArtist.artist)} className="px-5 py-2 rounded-full bg-white text-blue-700 font-bold text-xs cursor-pointer">
+                    {followedIds.includes(selectedArtist.artist.id) ? 'Following ✓' : '+ Follow Artist'}
+                  </button>
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
                 {selectedArtist.songs.map((s) => (
-                  <SongCard
-                    key={s.id}
-                    song={s}
-                    list={selectedArtist.songs}
-                    onSelectSong={openSongDetail}
-                    onLike={handleLike}
-                    isLiked={likedIds.includes(s.id)}
-                    onDownload={handleDownload}
-                  />
+                  <SongCard key={s.id} song={s} list={selectedArtist.songs} onSelectSong={openSongDetail} onLike={handleLike} isLiked={likedIds.includes(s.id)} onDownload={handleDownload} />
                 ))}
               </div>
             </div>
           )}
 
-          {/* Footer */}
-          <footer className="pt-8 border-t border-blue-100 dark:border-slate-800/80 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="font-bold text-slate-700 dark:text-slate-300">
-              CHOICY MUSIC — More Than Music. An Entire Entertainment Ecosystem.
-            </p>
-            <p>Nigeria • Africa • International | Powered by React, Tailwind & Django REST Framework</p>
+          {/* Compact Footer */}
+          <footer className="mt-6 pt-5 border-t border-blue-100 dark:border-slate-800/80 text-[11px] text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <p className="font-bold text-slate-700 dark:text-slate-300">CHOICY MUSIC — More Than Music. An Entire Entertainment Ecosystem.</p>
+            <p>Nigeria • Africa • Global</p>
           </footer>
         </main>
       </div>
 
+      {/* Mobile Floating Bottom Navigation Pill (Inspired by Image 2) */}
+      <nav className="lg:hidden fixed bottom-2 inset-x-3 z-40 h-14 rounded-2xl bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur-xl border border-blue-100 dark:border-blue-900/50 shadow-2xl flex items-center justify-around px-2">
+        {[
+          { id: 'home', label: 'Home', icon: Home },
+          { id: 'music', label: 'Music', icon: Music },
+          { id: 'gospel', label: 'Gospel', icon: Sparkles },
+          { id: 'charts', label: 'Charts', icon: Trophy },
+          { id: 'hymns', label: 'Hymns', icon: BookOpen },
+        ].map((item) => {
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setSection(item.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer ${
+                active ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md font-bold' : 'text-slate-400'
+              }`}
+            >
+              <item.icon className="w-4 h-4" />
+              {active && <span className="text-[11px]">{item.label}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
       <PlayerBar
         onLike={handleLike}
-        isLiked={likedIds.includes(usePlayer().currentTrack?.id)}
+        isLiked={likedIds.includes(currentTrack?.id)}
         onDownload={handleDownload}
         onSelectSong={openSongDetail}
       />

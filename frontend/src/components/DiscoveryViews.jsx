@@ -3,7 +3,7 @@ import {
   Play, Trophy, ArrowUp, ArrowDown, Minus, BookOpen, Video, FileText,
   Newspaper, Calendar, MapPin, Ticket, Search, Plus, ListMusic, Sparkles
 } from 'lucide-react';
-import { apiFetch, formatNumber } from '../api';
+import { apiFetch, FALLBACK_COVER, formatNumber, handleImgError } from '../api';
 import { usePlayer } from '../context/PlayerContext';
 
 export function ChartsView({ onSelectSong }) {
@@ -77,7 +77,7 @@ export function ChartsView({ onSelectSong }) {
                   <div className="w-6 flex justify-center">
                     {diff > 0 ? <ArrowUp className="w-4 h-4 text-emerald-500" /> : diff < 0 ? <ArrowDown className="w-4 h-4 text-red-500" /> : <Minus className="w-4 h-4 text-slate-400" />}
                   </div>
-                  <img src={song.cover_url} alt={song.title} className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                  <img src={song.cover_url} alt={song.title} className="w-12 h-12 rounded-xl object-cover shrink-0" onError={handleImgError} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{song.title}</p>
@@ -253,7 +253,7 @@ export function VideosView() {
             className="group rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-400 transition shadow-sm"
           >
             <div className="relative aspect-video bg-slate-900 overflow-hidden">
-              <img src={v.thumbnail_url} alt={v.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+              <img src={v.thumbnail_url || FALLBACK_COVER} onError={handleImgError} alt={v.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
               <div className="absolute inset-0 bg-slate-950/30 flex items-center justify-center">
                 <div className="w-12 h-12 rounded-full bg-blue-600/95 text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition">
                   <Play className="w-5 h-5 fill-current ml-0.5" />
@@ -311,7 +311,7 @@ export function NewsView() {
             onClick={() => setSelected(a)}
             className="rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 overflow-hidden cursor-pointer hover:border-blue-400 transition shadow-sm"
           >
-            <img src={a.featured_image} alt={a.title} className="w-full h-44 object-cover" />
+            <img src={a.featured_image || FALLBACK_COVER} onError={handleImgError} alt={a.title} className="w-full h-44 object-cover" />
             <div className="p-4 space-y-2">
               <span className="text-[11px] font-bold uppercase text-blue-600 dark:text-blue-400">{a.category}</span>
               <h3 className="font-bold text-slate-900 dark:text-white line-clamp-2">{a.title}</h3>
@@ -370,7 +370,7 @@ export function EventsView({ notify }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {events.map((ev) => (
           <div key={ev.id} className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 overflow-hidden shadow-sm">
-            <img src={ev.banner_url} alt={ev.title} className="w-full h-52 object-cover" />
+            <img src={ev.banner_url || FALLBACK_COVER} onError={handleImgError} alt={ev.title} className="w-full h-52 object-cover" />
             <div className="p-6 space-y-3">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
                 {ev.category}
