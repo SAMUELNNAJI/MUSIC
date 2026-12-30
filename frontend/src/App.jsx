@@ -340,23 +340,23 @@ function ChoicyApp() {
       )}
 
       {/* Fixed Glass Header with Animated Gradient Top Accent */}
-      <header className="fixed top-0 inset-x-0 z-40 bg-white/85 dark:bg-[#080D1A]/85 backdrop-blur-2xl border-b border-blue-100/80 dark:border-blue-950/60 shadow-sm">
+      <header className="fixed top-0 inset-x-0 z-40 w-full max-w-[100vw] overflow-x-clip bg-white/85 dark:bg-[#080D1A]/85 backdrop-blur-2xl border-b border-blue-100/80 dark:border-blue-950/60 shadow-sm">
         <div className="h-0.5 w-full bg-gradient-to-r from-blue-600 via-cyan-400 to-blue-700 animate-gradient" />
-        <div className="max-w-[1680px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <button onClick={() => setMobileMenu(!mobileMenu)} className="lg:hidden p-2 rounded-xl bg-blue-50/80 dark:bg-slate-900 text-slate-700 dark:text-slate-200">
-              {mobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        <div className="max-w-[1680px] mx-auto px-2.5 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <button onClick={() => setMobileMenu(!mobileMenu)} className="lg:hidden p-2 rounded-xl bg-blue-50/80 dark:bg-slate-900 text-slate-700 dark:text-slate-200 shrink-0">
+              {mobileMenu ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
             </button>
-            <button onClick={() => setMobileSearch(!mobileSearch)} className="sm:hidden p-2 rounded-xl bg-blue-50/80 dark:bg-slate-900 text-blue-600 dark:text-cyan-400">
-              <Search className="w-5 h-5" />
+            <button onClick={() => setMobileSearch(!mobileSearch)} className="sm:hidden p-2 rounded-xl bg-blue-50/80 dark:bg-slate-900 text-blue-600 dark:text-cyan-400 shrink-0">
+              <Search className="w-4 h-4" />
             </button>
-            <div onClick={() => { setSection('home'); setSearchQuery(''); }} className="flex items-center gap-2.5 cursor-pointer group">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 animate-gradient flex items-center justify-center text-white shadow-lg shadow-blue-600/35 group-hover:scale-105 transition">
-                <Music className="w-5 h-5" />
+            <div onClick={() => { setSection('home'); setSearchQuery(''); }} className="flex items-center gap-2 cursor-pointer group min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 animate-gradient flex items-center justify-center text-white shadow-lg shadow-blue-600/35 group-hover:scale-105 transition shrink-0">
+                <Music className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div className="leading-none">
-                <span className="font-black text-lg sm:text-xl tracking-tight text-blue-700 dark:text-white">CHOICY</span>
-                <span className="font-black text-lg sm:text-xl tracking-tight text-cyan-500 ml-1">MUSIC</span>
+              <div className="leading-none truncate">
+                <span className="font-black text-sm sm:text-xl tracking-tight text-blue-700 dark:text-white">CHOICY</span>
+                <span className="font-black text-sm sm:text-xl tracking-tight text-cyan-500 ml-1">MUSIC</span>
                 <div className="hidden md:flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Live Ecosystem</span>
@@ -403,10 +403,10 @@ function ChoicyApp() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={toggleTheme}
-              className="p-2.5 rounded-full bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-cyan-400 cursor-pointer"
+              className="p-2 sm:p-2.5 rounded-full bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-cyan-400 cursor-pointer"
               title={dark ? 'White & Blue Mode' : 'Dark Mode'}
             >
               {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -414,7 +414,7 @@ function ChoicyApp() {
             {user ? (
               <button
                 onClick={openUserDashboard}
-                className="px-3.5 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
+                className="px-2.5 sm:px-3.5 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">My Dashboard</span>
@@ -422,7 +422,7 @@ function ChoicyApp() {
             ) : (
               <button
                 onClick={() => setAuthOpen(true)}
-                className="px-3.5 sm:px-4 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
+                className="px-3 sm:px-4 py-2 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" /> <span>Login</span>
               </button>
@@ -432,7 +432,7 @@ function ChoicyApp() {
 
         {/* Mobile Expandable Search */}
         {mobileSearch && (
-          <div className="sm:hidden px-3 pb-3">
+          <div className="sm:hidden px-3 pb-3 space-y-2">
             <input
               autoFocus
               value={searchQuery}
@@ -440,6 +440,19 @@ function ChoicyApp() {
               placeholder="Search songs, artists, hymns..."
               className="w-full px-4 py-2 rounded-full border border-blue-200 dark:border-slate-700 bg-blue-50/60 dark:bg-slate-900 text-sm outline-none"
             />
+            {searchResults && (
+              <div className="rounded-2xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 shadow-xl p-3 max-h-64 overflow-y-auto space-y-2">
+                {searchResults.songs?.map((s) => (
+                  <div key={s.id} onClick={() => { openSongDetail(s); setSearchQuery(''); setMobileSearch(false); }} className="flex items-center justify-between p-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{s.title}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{s.artist_name}</p>
+                    </div>
+                    <Play className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </header>
