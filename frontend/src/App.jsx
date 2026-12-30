@@ -6,6 +6,7 @@ import {
   Menu, X, ListMusic, ArrowLeft, Plus, Crown, Mail, ChevronRight, LayoutDashboard
 } from 'lucide-react';
 import { apiFetch, FALLBACK_COVER, formatNumber, handleImgError, setToken } from './api';
+import { updatePageSEO } from './seo';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import SongCard from './components/SongCard';
@@ -78,7 +79,49 @@ function ChoicyApp() {
 
   useEffect(() => {
     localStorage.setItem('choicy_section', section);
-  }, [section]);
+    if (section === 'song-detail' && selectedSong) {
+      updatePageSEO({
+        title: `${selectedSong.title} by ${selectedSong.artist_name}`,
+        description: selectedSong.description || `Stream and download ${selectedSong.title} by ${selectedSong.artist_name} on Choicy Music.`,
+        image: selectedSong.cover_url,
+        path: `/song/${selectedSong.slug}`,
+        type: 'music.song',
+        schema: {
+          '@type': 'MusicRecording',
+          name: selectedSong.title,
+          byArtist: { '@type': 'MusicGroup', name: selectedSong.artist_name },
+          genre: selectedSong.genre,
+          datePublished: selectedSong.release_date,
+        },
+      });
+    } else if (section === 'artist-detail' && selectedArtist?.artist) {
+      const a = selectedArtist.artist;
+      updatePageSEO({
+        title: `${a.stage_name} — Songs, Bio & Albums`,
+        description: a.bio || `Listen to ${a.stage_name} on Choicy Music.`,
+        image: a.avatar_url,
+        path: `/artist/${a.slug}`,
+        type: 'profile',
+        schema: { '@type': 'MusicGroup', name: a.stage_name, genre: a.primary_genre },
+      });
+    } else {
+      const titles = {
+        home: 'Nigerian, African & Gospel Music, Hymns & Charts',
+        music: 'Music Library — Afrobeats, Gospel, Amapiano & More',
+        gospel: 'Gospel & Worship Music',
+        charts: 'Choicy Top 100 Nigeria & African Charts',
+        videos: 'Official Music Videos & Live Worship',
+        hymns: 'Christian Hymns & Worship Library',
+        lyrics: 'Song Lyrics Hub',
+        news: 'Entertainment News & Artist Interviews',
+        events: 'Concerts, Gospel Events & Digital Tickets',
+        playlists: 'Official Playlists & Mixes',
+        artists: 'Artists & Gospel Ministers Directory',
+        albums: 'Albums, EPs & Live Recordings',
+      };
+      updatePageSEO({ title: titles[section] || 'Choicy Music', path: section === 'home' ? '/' : `/${section}` });
+    }
+  }, [section, selectedSong, selectedArtist]);
 
   useEffect(() => {
     loadHome();
