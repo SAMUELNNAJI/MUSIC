@@ -6,7 +6,7 @@ from .views import (
     HymnViewSet, LabelDashboardView, ListenerDashboardView, ListeningHistoryView,
     LoginView, MeView, MusicVideoViewSet, NewsArticleViewSet, NewsletterView,
     OrganiserDashboardView, PlaylistViewSet, PromotionMarketplaceView,
-    RegisterView, SongViewSet
+    RegisterView, SongViewSet, SupportTicketView
 )
 
 router = DefaultRouter()
@@ -35,5 +35,6 @@ urlpatterns = [
     path('promotions/', PromotionMarketplaceView.as_view(), name='promotions'),
     path('admin-overview/', AdminOverviewView.as_view(), name='admin-overview'),
     path('newsletter/', NewsletterView.as_view(), name='newsletter'),
+    path('support/', SupportTicketView.as_view(), name='support'),
     path('history/', ListeningHistoryView.as_view(), name='listening-history'),
 ]

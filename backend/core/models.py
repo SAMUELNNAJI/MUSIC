@@ -389,3 +389,33 @@ class PromotionCampaign(models.Model):
 class NewsletterSubscriber(models.Model):
     email = models.EmailField(unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SongComment(models.Model):
+    song = models.ForeignKey(Song, on_delete=models.CASCADE, related_name='comments')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='song_comments')
+    body = models.TextField()
+    is_approved = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user.username} on {self.song.title}"
+
+
+class SupportTicket(models.Model):
+    TICKET_TYPES = [
+        ('support', 'General Support'),
+        ('copyright', 'Copyright / Takedown'),
+        ('business', 'Business / Advertising'),
+    ]
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    name = models.CharField(max_length=120)
+    email = models.EmailField()
+    ticket_type = models.CharField(max_length=20, choices=TICKET_TYPES, default='support')
+    subject = models.CharField(max_length=200)
+    message = models.TextField()
+    status = models.CharField(max_length=20, default='open')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"[{self.ticket_type}] {self.subject}"

@@ -12,14 +12,16 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .models import (
     Album, Artist, ArtistFollow, Category, Event, EventTicket, Hymn,
     ListeningHistory, MusicVideo, NewsArticle, NewsletterSubscriber, Playlist,
-    PromotionCampaign, PromotionPackage, RecordLabel, Song, UserLike
+    PromotionCampaign, PromotionPackage, RecordLabel, Song, SongComment,
+    SupportTicket, UserLike
 )
 from .serializers import (
     AlbumSerializer, ArtistSerializer, CategorySerializer, EventSerializer,
     EventTicketSerializer, HymnSerializer, ListeningHistorySerializer,
     MusicVideoSerializer, NewsArticleSerializer, NewsletterSubscriberSerializer,
     PlaylistSerializer, PromotionCampaignSerializer, PromotionPackageSerializer,
-    RecordLabelSerializer, RegisterSerializer, SongSerializer, UserSerializer
+    RecordLabelSerializer, RegisterSerializer, SongCommentSerializer,
+    SongSerializer, SupportTicketSerializer, UserSerializer
 )
 
 User = get_user_model()
@@ -205,6 +207,35 @@ class SongViewSet(viewsets.ModelViewSet):
             liked = False
         song.refresh_from_db()
         return Response({'liked': liked, 'likes_count': song.likes_count})
+
+    @action(detail=True, methods=['get'])
+    def related(self, request, pk=None):
+        song = self.get_object()
+        ctx = {'request': request}
+        related_songs = Song.objects.filter(status='approved').exclude(pk=song.pk).filter(
+            Q(genre__iexact=song.genre) | Q(region=song.region) | Q(is_gospel=song.is_gospel)
+        ).select_related('artist', 'album').order_by('-streams_count')[:6]
+        similar_artists = Artist.objects.exclude(pk=song.artist_id).filter(
+            Q(primary_genre__iexact=song.genre) | Q(country=song.artist.country)
+        ).order_by('-monthly_listeners')[:4]
+        return Response({
+            'related_songs': SongSerializer(related_songs, many=True, context=ctx).data,
+            'similar_artists': ArtistSerializer(similar_artists, many=True, context=ctx).data,
+        })
+
+    @action(detail=True, methods=['get', 'post'])
+    def comments(self, request, pk=None):
+        song = self.get_object()
+        if request.method == 'GET':
+            qs = song.comments.filter(is_approved=True).select_related('user').order_by('-created_at')[:30]
+            return Response(SongCommentSerializer(qs, many=True).data)
+        if not request.user.is_authenticated:
+            return Response({'detail': 'Please sign in to post a comment.'}, status=status.HTTP_401_UNAUTHORIZED)
+        body = (request.data.get('body') or '').strip()
+        if not body:
+            return Response({'detail': 'Comment cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+        comment = SongComment.objects.create(song=song, user=request.user, body=body)
+        return Response(SongCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 
 
 class ArtistViewSet(viewsets.ModelViewSet):
@@ -461,34 +492,98 @@ class ArtistPortalView(APIView):
 class LabelDashboardView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    def _get_label(self, user):
+        label = RecordLabel.objects.filter(owner=user).first()
+        if not label and (user.role == 'admin' or user.is_superuser):
+            label = RecordLabel.objects.first()
+        if not label and user.role == 'label':
+            label = RecordLabel.objects.create(
+                owner=user,
+                name=user.first_name or f"{user.username} Records",
+                slug=slugify(f"{user.username}-records-{uuid.uuid4().hex[:4]}"),
+                country=user.country or 'Nigeria',
+                location=user.state_city or 'Lagos',
+            )
+        return label
+
     def get(self, request):
         if request.user.role not in ('label', 'admin') and not request.user.is_superuser:
             return Response({'detail': 'Record Label account required.'}, status=status.HTTP_403_FORBIDDEN)
-        label = RecordLabel.objects.filter(owner=request.user).first() or RecordLabel.objects.first()
+        label = self._get_label(request.user)
         if not label:
-            return Response({'label': None, 'artists': [], 'songs': [], 'stats': {}})
+            return Response({'label': None, 'artists': [], 'songs': [], 'campaigns': [], 'stats': {}})
         ctx = {'request': request}
-        roster = Artist.objects.filter(label=label)
-        songs = Song.objects.filter(artist__in=roster).select_related('artist').order_by('-created_at')
-        agg = songs.aggregate(streams=Sum('streams_count'), downloads=Sum('downloads_count'))
+        roster = Artist.objects.filter(label=label).order_by('-monthly_listeners')
+        songs = Song.objects.filter(artist__in=roster).select_related('artist', 'album').order_by('-created_at')
+        agg = songs.aggregate(
+            streams=Sum('streams_count'),
+            downloads=Sum('downloads_count'),
+            likes=Sum('likes_count'),
+        )
+        followers = roster.aggregate(f=Sum('followers_count'))['f'] or 0
+        campaigns = PromotionCampaign.objects.filter(user=request.user).order_by('-created_at')
+        spent = campaigns.aggregate(s=Sum('amount_paid_ngn'))['s'] or 0
         return Response({
             'label': RecordLabelSerializer(label).data,
             'artists': ArtistSerializer(roster, many=True, context=ctx).data,
             'songs': SongSerializer(songs, many=True, context=ctx).data,
+            'campaigns': PromotionCampaignSerializer(campaigns, many=True).data,
             'stats': {
                 'roster_count': roster.count(),
                 'total_releases': songs.count(),
                 'total_streams': agg['streams'] or 0,
                 'total_downloads': agg['downloads'] or 0,
+                'total_likes': agg['likes'] or 0,
+                'total_followers': followers,
+                'total_spent_ngn': spent,
             }
         })
 
     def post(self, request):
         if request.user.role not in ('label', 'admin') and not request.user.is_superuser:
             return Response({'detail': 'Record Label account required.'}, status=status.HTTP_403_FORBIDDEN)
-        label = RecordLabel.objects.filter(owner=request.user).first()
-        if not label:
-            label = RecordLabel.objects.create(owner=request.user, name=f"{request.user.username} Records")
+        label = self._get_label(request.user)
+        action_type = request.data.get('action', 'add_artist')
+
+        if action_type == 'upload_song':
+            artist_id = request.data.get('artist_id')
+            try:
+                artist = Artist.objects.get(pk=artist_id, label=label)
+            except Artist.DoesNotExist:
+                return Response(
+                    {'detail': 'Artist not found in your Record Label roster.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+            title = request.data.get('title')
+            if not title:
+                return Response({'detail': 'Song title is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            song = Song.objects.create(
+                title=title,
+                slug=slugify(f"{artist.stage_name}-{title}-{uuid.uuid4().hex[:4]}"),
+                artist=artist,
+                genre=request.data.get('genre', artist.primary_genre or 'Afrobeats'),
+                region=request.data.get('region', 'nigeria'),
+                release_type=request.data.get('release_type', 'single'),
+                cover_url=request.data.get('cover_url') or artist.avatar_url or '',
+                audio_file=request.FILES.get('audio_file'),
+                audio_url=request.data.get('audio_url', ''),
+                release_date=request.data.get('release_date') or date.today(),
+                description=request.data.get('description', ''),
+                lyrics_text=request.data.get('lyrics_text', ''),
+                is_gospel=str(request.data.get('is_gospel', 'false')).lower() == 'true',
+                is_download_authorized=str(request.data.get('is_download_authorized', 'true')).lower() == 'true',
+                copyright_declared=str(request.data.get('copyright_declared', 'true')).lower() == 'true',
+                status='pending',
+            )
+            return Response(SongSerializer(song, context={'request': request}).data, status=status.HTTP_201_CREATED)
+
+        if action_type == 'update_label':
+            for field in ('name', 'description', 'location', 'country', 'website'):
+                if field in request.data:
+                    setattr(label, field, request.data[field])
+            label.save()
+            return Response(RecordLabelSerializer(label).data)
+
         stage_name = request.data.get('stage_name')
         if not stage_name:
             return Response({'detail': 'Stage name is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -497,9 +592,10 @@ class LabelDashboardView(APIView):
             stage_name=stage_name,
             slug=slugify(f"{stage_name}-{uuid.uuid4().hex[:4]}"),
             primary_genre=request.data.get('primary_genre', 'Afrobeats'),
-            country=request.data.get('country', 'Nigeria'),
-            state_city=request.data.get('state_city', 'Lagos'),
-            avatar_url='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&q=80',
+            country=request.data.get('country', label.country or 'Nigeria'),
+            state_city=request.data.get('state_city', label.location or 'Lagos'),
+            bio=request.data.get('bio', f"{stage_name} signed under {label.name}."),
+            avatar_url=request.data.get('avatar_url') or 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&q=80',
         )
         return Response(ArtistSerializer(artist).data, status=status.HTTP_201_CREATED)
 
@@ -626,6 +722,7 @@ class AdminOverviewView(APIView):
             'artists': ArtistSerializer(Artist.objects.order_by('-id')[:20], many=True).data,
             'campaigns': PromotionCampaignSerializer(PromotionCampaign.objects.order_by('-created_at')[:15], many=True).data,
             'tickets': EventTicketSerializer(EventTicket.objects.order_by('-created_at')[:15], many=True).data,
+            'support_tickets': SupportTicketSerializer(SupportTicket.objects.order_by('-created_at')[:20], many=True).data,
         })
 
     def post(self, request):
@@ -662,7 +759,39 @@ class AdminOverviewView(APIView):
             artist.save()
             return Response({'id': artist.id, 'is_verified': artist.is_verified})
 
+        if action_type == 'publish_news':
+            title = request.data.get('title')
+            summary = request.data.get('summary')
+            if not title or not summary:
+                return Response({'detail': 'Title and summary are required.'}, status=status.HTTP_400_BAD_REQUEST)
+            article = NewsArticle.objects.create(
+                title=title,
+                slug=slugify(f"{title}-{uuid.uuid4().hex[:4]}")[:80],
+                category=request.data.get('category', 'Nigerian Music News'),
+                author_name=request.user.first_name or request.user.username,
+                featured_image=request.data.get('featured_image') or 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=700&q=80',
+                summary=summary,
+                content=request.data.get('content') or summary,
+            )
+            return Response(NewsArticleSerializer(article).data, status=status.HTTP_201_CREATED)
+
+        if action_type == 'resolve_ticket':
+            ticket_id = request.data.get('ticket_id')
+            t = SupportTicket.objects.get(pk=ticket_id)
+            t.status = 'resolved'
+            t.save()
+            return Response({'id': t.id, 'status': t.status})
+
         return Response({'detail': 'Unknown action'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class SupportTicketView(APIView):
+    def post(self, request):
+        serializer = SupportTicketSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(user=request.user if request.user.is_authenticated else None)
+            return Response({'detail': 'Support / Copyright ticket submitted. Our team will respond shortly.'}, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class NewsletterView(APIView):

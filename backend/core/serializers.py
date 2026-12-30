@@ -3,7 +3,7 @@ from rest_framework import serializers
 from .models import (
     Album, Artist, Category, Event, EventTicket, Hymn, ListeningHistory,
     MusicVideo, NewsArticle, NewsletterSubscriber, Playlist, PromotionCampaign,
-    PromotionPackage, RecordLabel, Song
+    PromotionPackage, RecordLabel, Song, SongComment, SupportTicket
 )
 
 User = get_user_model()
@@ -14,7 +14,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'username', 'email', 'first_name', 'last_name',
-            'role', 'subscription_tier', 'phone', 'country', 'state_city', 'avatar_url'
+            'role', 'is_superuser', 'subscription_tier', 'phone', 'country', 'state_city', 'avatar_url'
         ]
 
 
@@ -64,6 +64,7 @@ class ArtistSerializer(serializers.ModelSerializer):
             'primary_genre', 'avatar_url', 'cover_url', 'is_verified', 'is_featured',
             'followers_count', 'monthly_listeners', 'social_links', 'label', 'label_name'
         ]
+        read_only_fields = ['slug', 'followers_count', 'monthly_listeners']
 
 
 class SongSerializer(serializers.ModelSerializer):
@@ -105,6 +106,7 @@ class AlbumSerializer(serializers.ModelSerializer):
             'release_type', 'genre', 'region', 'cover_url', 'release_date',
             'description', 'is_featured', 'songs'
         ]
+        read_only_fields = ['slug']
 
 
 class MusicVideoSerializer(serializers.ModelSerializer):
@@ -166,6 +168,7 @@ class PlaylistSerializer(serializers.ModelSerializer):
             'cover_url', 'is_public', 'is_official', 'songs', 'songs_detail',
             'song_count', 'created_at'
         ]
+        read_only_fields = ['slug', 'owner', 'is_official', 'created_at']
 
 
 class ListeningHistorySerializer(serializers.ModelSerializer):
@@ -195,3 +198,19 @@ class NewsletterSubscriberSerializer(serializers.ModelSerializer):
     class Meta:
         model = NewsletterSubscriber
         fields = ['id', 'email', 'created_at']
+
+
+class SongCommentSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+
+    class Meta:
+        model = SongComment
+        fields = ['id', 'song', 'user', 'username', 'body', 'created_at']
+        read_only_fields = ['song', 'user', 'created_at']
+
+
+class SupportTicketSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SupportTicket
+        fields = ['id', 'name', 'email', 'ticket_type', 'subject', 'message', 'status', 'created_at']
+        read_only_fields = ['status', 'created_at']

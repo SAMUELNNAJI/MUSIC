@@ -9,6 +9,7 @@ export default function DashboardShell({ user, section, setSection, onLogout, ch
   const { dark, toggleTheme } = useTheme();
   const [mobileNav, setMobileNav] = useState(false);
 
+  const isAdmin = user?.role === 'admin' || user?.is_superuser;
   const rolePortals = [
     { id: 'listener-dashboard', label: 'Listener Hub', icon: Heart, roles: ['listener', 'artist', 'label', 'advertiser', 'organiser', 'admin'] },
     { id: 'artist-portal', label: 'Artist Studio', icon: Music, roles: ['artist', 'admin'] },
@@ -16,7 +17,7 @@ export default function DashboardShell({ user, section, setSection, onLogout, ch
     { id: 'advertiser-dashboard', label: 'Ad Manager', icon: Megaphone, roles: ['advertiser', 'admin'] },
     { id: 'organiser-dashboard', label: 'Event Organiser', icon: Calendar, roles: ['organiser', 'admin'] },
     { id: 'admin', label: 'Super Admin', icon: ShieldCheck, roles: ['admin'] },
-  ].filter((p) => p.roles.includes(user?.role));
+  ].filter((p) => isAdmin || p.roles.includes(user?.role));
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#050811] text-slate-900 dark:text-slate-100 flex">
@@ -126,7 +127,9 @@ export default function DashboardShell({ user, section, setSection, onLogout, ch
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6 pb-10">
-          {children}
+          <div key={section} className="page-3d-enter space-y-6">
+            {children}
+          </div>
         </main>
       </div>
     </div>

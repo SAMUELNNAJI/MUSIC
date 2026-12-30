@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Play, Trophy, ArrowUp, ArrowDown, Minus, BookOpen, Video, FileText,
-  Newspaper, Calendar, MapPin, Ticket, Search, Plus, ListMusic, Sparkles
+  Newspaper, Calendar, MapPin, Ticket, Search, Plus, ListMusic, Sparkles, Trash2
 } from 'lucide-react';
 import { apiFetch, FALLBACK_COVER, formatNumber, handleImgError } from '../api';
 import { usePlayer } from '../context/PlayerContext';
@@ -452,21 +452,38 @@ export function LyricsHubView({ onSelectSong }) {
 export function PlaylistsView({ notify }) {
   const [playlists, setPlaylists] = useState([]);
   const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
   const { playTrack } = usePlayer();
 
-  const load = () => apiFetch('/playlists/').then(setPlaylists).catch(console.error);
+  const load = () => apiFetch('/playlists/').then(setPlaylists).catch((e) => notify && notify(e.message));
   useEffect(() => { load(); }, []);
 
   const create = async (e) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      notify('Please enter a playlist name.');
+      return;
+    }
+    setCreating(true);
     try {
       await apiFetch('/playlists/', {
         method: 'POST',
-        body: JSON.stringify({ name, is_public: true }),
+        body: JSON.stringify({ name: name.trim(), is_public: true }),
       });
       setName('');
       notify('Playlist created!');
+      load();
+    } catch (err) {
+      notify(err.message || 'Could not create playlist');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const removePlaylist = async (id) => {
+    try {
+      await apiFetch(`/playlists/${id}/`, { method: 'DELETE' });
+      notify('Playlist deleted.');
       load();
     } catch (err) {
       notify(err.message);
@@ -489,8 +506,12 @@ export function PlaylistsView({ notify }) {
             placeholder="New playlist name..."
             className="px-4 py-2 rounded-full border border-blue-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-sm outline-none focus:border-blue-500"
           />
-          <button className="px-4 py-2 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
-            <Plus className="w-4 h-4" /> Create
+          <button
+            type="submit"
+            disabled={creating}
+            className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" /> {creating ? 'Creating...' : 'Create'}
           </button>
         </form>
       </div>
@@ -513,14 +534,25 @@ export function PlaylistsView({ notify }) {
                   <p className="text-xs text-slate-500">{pl.song_count || 0} songs</p>
                 </div>
               </div>
-              {pl.songs_detail?.length > 0 && (
-                <button
-                  onClick={() => playTrack(pl.songs_detail[0], pl.songs_detail)}
-                  className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shadow cursor-pointer"
-                >
-                  <Play className="w-4 h-4 fill-current ml-0.5" />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {pl.songs_detail?.length > 0 && (
+                  <button
+                    onClick={() => playTrack(pl.songs_detail[0], pl.songs_detail)}
+                    className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shadow cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                  </button>
+                )}
+                {!pl.is_official && (
+                  <button
+                    onClick={() => removePlaylist(pl.id)}
+                    className="p-2 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-slate-800 cursor-pointer"
+                    title="Delete Playlist"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
             <p className="text-xs text-slate-500">{pl.description || 'Custom Choicy Music playlist.'}</p>
           </div>

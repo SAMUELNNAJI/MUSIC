@@ -33,7 +33,8 @@ function ChoicyApp() {
   const { dark, toggleTheme } = useTheme();
   const { playTrack, addToQueue, currentTrack } = usePlayer();
 
-  const [section, setSection] = useState('home');
+  const [section, setSection] = useState(() => localStorage.getItem('choicy_section') || 'home');
+  const [authReady, setAuthReady] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
   const [homeData, setHomeData] = useState(null);
@@ -48,12 +49,17 @@ function ChoicyApp() {
   const [genreFilter, setGenreFilter] = useState('All');
   const [regionFilter, setRegionFilter] = useState('All');
   const [topPeriod, setTopPeriod] = useState('Month');
+  const [heroIndex, setHeroIndex] = useState(0);
   const [user, setUser] = useState(null);
   const [likedIds, setLikedIds] = useState([]);
   const [followedIds, setFollowedIds] = useState([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [songExtras, setSongExtras] = useState({ related_songs: [], similar_artists: [], comments: [] });
+  const [commentText, setCommentText] = useState('');
+  const [userPlaylists, setUserPlaylists] = useState([]);
+  const [supportForm, setSupportForm] = useState({ name: '', email: '', ticket_type: 'support', subject: '', message: '' });
 
   const notify = (msg) => {
     setToast(msg);
@@ -71,6 +77,10 @@ function ChoicyApp() {
   };
 
   useEffect(() => {
+    localStorage.setItem('choicy_section', section);
+  }, [section]);
+
+  useEffect(() => {
     loadHome();
     apiFetch('/auth/me/')
       .then((res) => {
@@ -78,8 +88,25 @@ function ChoicyApp() {
         setLikedIds(res.liked_song_ids || []);
         setFollowedIds(res.followed_artist_ids || []);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAuthReady(true));
   }, []);
+
+  useEffect(() => {
+    if (!selectedSong) return;
+    Promise.all([
+      apiFetch(`/songs/${selectedSong.id}/related/`).catch(() => ({ related_songs: [], similar_artists: [] })),
+      apiFetch(`/songs/${selectedSong.id}/comments/`).catch(() => []),
+      user ? apiFetch('/playlists/').catch(() => []) : Promise.resolve([]),
+    ]).then(([rel, comms, pls]) => {
+      setSongExtras({
+        related_songs: rel.related_songs || [],
+        similar_artists: rel.similar_artists || [],
+        comments: comms || [],
+      });
+      setUserPlaylists(pls || []);
+    });
+  }, [selectedSong, user]);
 
   useEffect(() => {
     if (!searchQuery.trim()) {
@@ -190,8 +217,29 @@ function ChoicyApp() {
     else setSection('listener-dashboard');
   };
 
+  const spotlightList = (homeData?.hero_releases?.length ? homeData.hero_releases : homeData?.trending_songs) || [];
+  const heroTrack = spotlightList[heroIndex % (spotlightList.length || 1)];
+
+  useEffect(() => {
+    if (spotlightList.length <= 1) return;
+    const timer = setInterval(() => {
+      setHeroIndex((i) => (i + 1) % spotlightList.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [spotlightList.length]);
+
+  // Wait for auth check if user reloaded directly onto a dashboard section
+  if (DASHBOARD_SECTIONS.includes(section) && !authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#050811] text-slate-400 text-sm font-semibold">
+        Restoring your Choicy Studio session...
+      </div>
+    );
+  }
+
   // Dedicated Dashboard Shell (Separate Sidebar & Header!)
   if (DASHBOARD_SECTIONS.includes(section) && user) {
+    const isAdmin = user.role === 'admin' || user.is_superuser;
     return (
       <>
         {toast && (
@@ -201,11 +249,11 @@ function ChoicyApp() {
         )}
         <DashboardShell user={user} section={section} setSection={setSection} onLogout={logout}>
           {section === 'listener-dashboard' && <ListenerDashboardView notify={notify} onSelectSong={openSongDetail} />}
-          {section === 'artist-portal' && (user.role === 'artist' || user.role === 'admin') && <ArtistPortalView notify={notify} />}
-          {section === 'label-dashboard' && (user.role === 'label' || user.role === 'admin') && <LabelDashboardView notify={notify} />}
-          {section === 'advertiser-dashboard' && (user.role === 'advertiser' || user.role === 'admin') && <AdvertiserDashboardView notify={notify} />}
-          {section === 'organiser-dashboard' && (user.role === 'organiser' || user.role === 'admin') && <OrganiserDashboardView notify={notify} />}
-          {section === 'admin' && user.role === 'admin' && <AdminOverviewView onRefreshHome={loadHome} notify={notify} />}
+          {section === 'artist-portal' && (user.role === 'artist' || isAdmin) && <ArtistPortalView notify={notify} />}
+          {section === 'label-dashboard' && (user.role === 'label' || isAdmin) && <LabelDashboardView notify={notify} />}
+          {section === 'advertiser-dashboard' && (user.role === 'advertiser' || isAdmin) && <AdvertiserDashboardView notify={notify} />}
+          {section === 'organiser-dashboard' && (user.role === 'organiser' || isAdmin) && <OrganiserDashboardView notify={notify} />}
+          {section === 'admin' && isAdmin && <AdminOverviewView onRefreshHome={loadHome} notify={notify} />}
         </DashboardShell>
       </>
     );
@@ -228,6 +276,7 @@ function ChoicyApp() {
   const navEcosystem = [
     { id: 'news', label: 'Entertainment News', icon: Newspaper },
     { id: 'events', label: 'Concerts & Events', icon: Calendar },
+    { id: 'support', label: 'Support & Copyright', icon: ShieldCheck },
   ];
 
   const filteredSongs = allSongs.filter((s) => {
@@ -237,7 +286,6 @@ function ChoicyApp() {
     return true;
   });
 
-  const heroTrack = homeData?.hero_releases?.[0];
   const shortcutGenres = ['All', 'Afrobeats', 'Gospel', 'Worship', 'Amapiano', 'Highlife', 'Hip-Hop', 'Pop'];
 
   return (
@@ -412,6 +460,7 @@ function ChoicyApp() {
 
         {/* Main Content Area */}
         <main className="lg:ml-60 min-w-0 p-3.5 sm:p-6 lg:p-7">
+          <div key={section} className="page-3d-enter space-y-6">
           {section === 'home' && !homeData && (
             <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-blue-900/40 p-8 text-center space-y-3">
               {homeError ? (
@@ -513,24 +562,24 @@ function ChoicyApp() {
                   </div>
                 </section>
 
-                {/* Desktop Wide Trending Spotlight Banner (Inspired by Image 3) */}
+                {/* Wide Trending Spotlight Banner (Auto-Rotating Carousel on Mobile & Desktop) */}
                 {heroTrack && (
-                  <section className="hidden sm:block relative rounded-3xl overflow-hidden bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-600 text-white shadow-2xl shadow-blue-600/20 glow-blue">
+                  <section className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-blue-900 via-blue-700 to-cyan-600 text-white shadow-2xl shadow-blue-600/20 glow-blue transition-all duration-500">
                     <div className="absolute inset-0 opacity-30">
-                      <img src={heroTrack.cover_url || FALLBACK_COVER} onError={handleImgError} alt={heroTrack.title} className="w-full h-full object-cover blur-sm scale-105" />
+                      <img key={heroTrack.id} src={heroTrack.cover_url || FALLBACK_COVER} onError={handleImgError} alt={heroTrack.title} className="w-full h-full object-cover blur-sm scale-105 transition-opacity duration-500" />
                     </div>
-                    <div className="relative z-10 p-7 lg:p-8 flex items-center justify-between gap-6">
-                      <div className="space-y-3 max-w-lg">
+                    <div className="relative z-10 p-5 sm:p-7 lg:p-8 flex flex-col-reverse sm:flex-row items-center justify-between gap-5 sm:gap-6">
+                      <div className="space-y-2.5 sm:space-y-3 max-w-lg text-center sm:text-left">
                         <span className="text-[11px] font-extrabold uppercase tracking-widest text-cyan-200">
-                          TRENDING SPOTLIGHT • {heroTrack.genre}
+                          TRENDING SPOTLIGHT ({(heroIndex % spotlightList.length) + 1}/{spotlightList.length}) • {heroTrack.genre}
                         </span>
-                        <h2 className="text-3xl lg:text-4xl font-black tracking-tight uppercase leading-none">
+                        <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight uppercase leading-none">
                           {heroTrack.title}
                         </h2>
                         <p className="text-xs sm:text-sm text-blue-100">{heroTrack.artist_name} — {heroTrack.description}</p>
-                        <div className="flex items-center gap-3 pt-1">
+                        <div className="flex items-center justify-center sm:justify-start gap-3 pt-1">
                           <button
-                            onClick={() => playTrack(heroTrack, homeData.trending_songs)}
+                            onClick={() => playTrack(heroTrack, spotlightList)}
                             className="px-5 py-2.5 rounded-full bg-white text-blue-700 hover:bg-blue-50 font-extrabold text-xs flex items-center gap-2 shadow-lg cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5 fill-current" /> Play
@@ -542,19 +591,33 @@ function ChoicyApp() {
                             + Follow
                           </button>
                         </div>
+                        {spotlightList.length > 1 && (
+                          <div className="flex items-center justify-center sm:justify-start gap-1.5 pt-2">
+                            {spotlightList.map((item, idx) => (
+                              <button
+                                key={item.id}
+                                onClick={() => setHeroIndex(idx)}
+                                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                                  idx === heroIndex % spotlightList.length ? 'w-7 bg-white' : 'w-2 bg-white/40 hover:bg-white/70'
+                                }`}
+                                title={item.title}
+                              />
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <img
                         src={heroTrack.cover_url || FALLBACK_COVER}
                         onError={handleImgError}
                         alt={heroTrack.title}
-                        className="w-36 h-36 lg:w-44 lg:h-44 rounded-2xl object-cover shadow-2xl ring-2 ring-white/30 shrink-0"
+                        className="w-32 h-32 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-2xl object-cover shadow-2xl ring-2 ring-white/30 shrink-0 animate-float"
                       />
                     </div>
                   </section>
                 )}
 
                 {/* Newest Tracks Compact List (Inspired by Image 2) */}
-                <section className="space-y-3">
+                <section className="space-y-3 scroll-3d">
                   <div className="flex items-center justify-between">
                     <h2 className="text-lg font-extrabold">Newest Releases</h2>
                     <button onClick={() => setSection('music')} className="text-xs font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
@@ -598,7 +661,7 @@ function ChoicyApp() {
                 </section>
 
                 {/* Best Of / Official Playlists (4-card row like Image 3 + horizontal scroll on mobile like Image 2) */}
-                <section className="space-y-3">
+                <section className="space-y-3 scroll-3d">
                   <div className="flex items-center justify-between">
                     <h2 className="text-lg font-extrabold">Play Lists & Best Of</h2>
                     <button onClick={() => setSection('playlists')} className="text-xs font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
@@ -651,7 +714,7 @@ function ChoicyApp() {
                 </section>
 
                 {/* Featured Gospel & Worship */}
-                <section className="space-y-3">
+                <section className="space-y-3 scroll-3d">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-extrabold">Featured Gospel & Worship</h2>
                     <button onClick={() => setSection('gospel')} className="text-sm font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
@@ -666,7 +729,7 @@ function ChoicyApp() {
                 </section>
 
                 {/* Featured Artists & Ministers */}
-                <section className="space-y-3">
+                <section className="space-y-3 scroll-3d">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-extrabold">Featured Artists & Ministers</h2>
                     <button onClick={() => setSection('artists')} className="text-sm font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
@@ -691,7 +754,7 @@ function ChoicyApp() {
                 </section>
 
                 {/* Latest Music Videos */}
-                <section className="space-y-3">
+                <section className="space-y-3 scroll-3d">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-extrabold">Latest Music Videos</h2>
                     <button onClick={() => setSection('videos')} className="text-sm font-bold text-blue-600 dark:text-cyan-400 flex items-center gap-0.5 cursor-pointer">
@@ -719,7 +782,7 @@ function ChoicyApp() {
                 </section>
 
                 {/* Entertainment News & Hymns Spotlight */}
-                <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 scroll-3d">
                   <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-5 space-y-3">
                     <div className="flex items-center justify-between">
                       <h2 className="text-lg font-extrabold">Entertainment Newsroom</h2>
@@ -758,7 +821,7 @@ function ChoicyApp() {
                 </section>
 
                 {/* Concerts & Events Masonry (Inspired by Image 2) */}
-                <section className="space-y-3">
+                <section className="space-y-3 scroll-3d">
                   <div className="flex items-center justify-between">
                     <div>
                       <h2 className="text-lg font-extrabold">Concerts & Gospel Events</h2>
@@ -812,7 +875,7 @@ function ChoicyApp() {
               </div>
 
               {/* Right Rail: Sticky TOP CHARTS / QUICK PLAY (3 cols on xl, Inspired by Image 3) */}
-              <aside className="xl:col-span-3 rounded-3xl bg-white/95 dark:bg-[#0D1322]/95 border border-blue-100 dark:border-blue-900/40 p-5 shadow-lg space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto self-start">
+              <aside className="xl:col-span-3 rounded-3xl bg-white/95 dark:bg-[#0D1322]/95 border border-blue-100 dark:border-blue-900/40 p-5 shadow-lg space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto no-scrollbar self-start">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-blue-600" /> TOP CHARTS
@@ -970,6 +1033,31 @@ function ChoicyApp() {
                       <Heart className={`w-4 h-4 ${likedIds.includes(selectedSong.id) ? 'fill-blue-600 text-blue-600' : ''}`} />
                       {formatNumber(selectedSong.likes_count)}
                     </button>
+                    {userPlaylists.length > 0 && (
+                      <select
+                        defaultValue=""
+                        onChange={async (e) => {
+                          const pid = e.target.value;
+                          if (!pid) return;
+                          try {
+                            await apiFetch(`/playlists/${pid}/add_song/`, {
+                              method: 'POST',
+                              body: JSON.stringify({ song_id: selectedSong.id }),
+                            });
+                            notify('Added song to playlist!');
+                          } catch (err) {
+                            notify(err.message);
+                          }
+                          e.target.value = '';
+                        }}
+                        className="px-4 py-3 rounded-full border border-blue-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold cursor-pointer"
+                      >
+                        <option value="">+ Add to Playlist</option>
+                        {userPlaylists.map((pl) => (
+                          <option key={pl.id} value={pl.id}>{pl.name}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
               </div>
@@ -979,6 +1067,95 @@ function ChoicyApp() {
                   {selectedSong.lyrics_text || 'Lyrics not yet submitted.'}
                 </pre>
               </div>
+
+              {/* Fan Comments */}
+              <div className="rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-6 space-y-4">
+                <h2 className="text-lg font-extrabold">Fan Comments ({songExtras.comments.length})</h2>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!user) { setAuthOpen(true); return; }
+                    try {
+                      const c = await apiFetch(`/songs/${selectedSong.id}/comments/`, {
+                        method: 'POST',
+                        body: JSON.stringify({ body: commentText }),
+                      });
+                      setSongExtras((prev) => ({ ...prev, comments: [c, ...prev.comments] }));
+                      setCommentText('');
+                    } catch (err) {
+                      notify(err.message);
+                    }
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    required
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    placeholder={user ? 'Share your thoughts on this release...' : 'Sign in to leave a comment...'}
+                    className="flex-1 rounded-full border border-blue-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm outline-none"
+                  />
+                  <button className="px-5 py-2.5 rounded-full bg-blue-600 text-white text-xs font-bold cursor-pointer">Post</button>
+                </form>
+                <div className="space-y-2.5">
+                  {songExtras.comments.map((c) => (
+                    <div key={c.id} className="p-3 rounded-2xl bg-blue-50/50 dark:bg-slate-900 text-sm">
+                      <span className="font-bold text-blue-600 dark:text-cyan-400">@{c.username}</span>
+                      <p className="text-slate-700 dark:text-slate-200 mt-0.5">{c.body}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Recommended Related Songs */}
+              {songExtras.related_songs.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-xl font-extrabold">Recommended For You</h2>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    {songExtras.related_songs.slice(0, 4).map((rs) => (
+                      <SongCard key={rs.id} song={rs} list={songExtras.related_songs} onSelectSong={openSongDetail} onLike={handleLike} isLiked={likedIds.includes(rs.id)} onDownload={handleDownload} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Support & Copyright Takedown Center */}
+          {section === 'support' && (
+            <div className="max-w-2xl mx-auto rounded-3xl bg-white dark:bg-[#0D1322] border border-blue-100 dark:border-slate-800 p-6 sm:p-8 space-y-4 shadow-xl">
+              <h1 className="text-2xl font-black">Support, Enquiries & Copyright Takedown</h1>
+              <p className="text-sm text-slate-500">Submit artist support requests, advertising enquiries, or DMCA/copyright notices.</p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const res = await apiFetch('/support/', { method: 'POST', body: JSON.stringify(supportForm) });
+                    notify(res.detail);
+                    setSupportForm({ name: '', email: '', ticket_type: 'support', subject: '', message: '' });
+                  } catch (err) {
+                    notify(err.message);
+                  }
+                }}
+                className="space-y-3.5"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input required value={supportForm.name} onChange={(e) => setSupportForm({ ...supportForm, name: e.target.value })} placeholder="Your Name *" className="rounded-2xl border border-blue-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm" />
+                  <input required type="email" value={supportForm.email} onChange={(e) => setSupportForm({ ...supportForm, email: e.target.value })} placeholder="Email *" className="rounded-2xl border border-blue-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <select value={supportForm.ticket_type} onChange={(e) => setSupportForm({ ...supportForm, ticket_type: e.target.value })} className="rounded-2xl border border-blue-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm">
+                    <option value="support">General / Artist Support</option>
+                    <option value="copyright">Copyright / Takedown Notice</option>
+                    <option value="business">Business / Advertising</option>
+                  </select>
+                  <input required value={supportForm.subject} onChange={(e) => setSupportForm({ ...supportForm, subject: e.target.value })} placeholder="Subject *" className="rounded-2xl border border-blue-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm" />
+                </div>
+                <textarea required rows={4} value={supportForm.message} onChange={(e) => setSupportForm({ ...supportForm, message: e.target.value })} placeholder="Describe your enquiry or include the release URL for copyright claims..." className="w-full rounded-2xl border border-blue-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm" />
+                <button className="px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-extrabold text-sm cursor-pointer shadow-lg">
+                  Submit Ticket
+                </button>
+              </form>
             </div>
           )}
 
@@ -1011,6 +1188,7 @@ function ChoicyApp() {
             <p className="font-bold text-slate-700 dark:text-slate-300">CHOICY MUSIC — More Than Music. An Entire Entertainment Ecosystem.</p>
             <p>Nigeria • Africa • Global</p>
           </footer>
+          </div>
         </main>
       </div>
 
